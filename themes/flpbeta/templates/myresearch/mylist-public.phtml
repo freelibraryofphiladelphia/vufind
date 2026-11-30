@@ -26,7 +26,8 @@
   $title = isset($list) ? $list->getTitle() : $this->translate('saved_items');
 ?>
 
-<div class="<?=$this->layoutClass('mainbody')?>">
+<div class="<?=$this->layoutClass('mainbody')?> solo">
+
   <?=
     // Set page title and heading.
     $this->component('page-title', [
@@ -35,45 +36,41 @@
     ])
   ?>
 
-  <?php if ($list && $user && $list->getUser()->getId() === $user->getId() && $list->isPublic()): ?>
-    <strong>
-      <?=$this->icon('user-public-list-indicator', 'user-list__public-icon') ?>
-      <?=$this->transEscAttr('public_list_indicator') ?>
-    </strong>
-  <?php endif; ?>
-
   <?=$this->flashmessages()?>
 
-  <nav class="search-header hidden-print">
-    <div class="search-stats">
-      <?php if ($recordTotal > 0): ?>
-        <?php
-          $transParams = [
-            '%%start%%' => $this->localizedNumber($this->results->getStartRecord()),
-            '%%end%%' => $this->localizedNumber($this->results->getEndRecord()),
-            '%%total%%' => $this->localizedNumber($recordTotal),
-          ];
-        ?>
-        <?=$this->translate('showing_items_of_html', $transParams); ?>
-      <?php endif; ?>
-    </div>
-    <div class="search-controls">
-      <?php if ($recordTotal > 0): ?>
-        <?=$this->render('search/controls/limit.phtml')?>
-        <?=$this->render('search/controls/sort.phtml')?>
-      <?php endif; ?>
-    </div>
-  </nav>
   <?php if ($list && !empty($listDescription = $list->getDescription())): ?>
     <p><?=$this->escapeHtml($listDescription)?></p>
   <?php endif; ?>
+
   <?php if (!empty($listTags)): ?>
     <div><strong><?=$this->transEsc('Tags')?>:</strong> <span class="list-tags"><?=implode(', ', array_map([$this, 'escapeHtml'], $listTags))?></span></div>
   <?php endif; ?>
+
   <?php if ($recordTotal > 0): ?>
+
+    <div class="search-stats">
+      <?php
+        $transParams = [
+          '%%start%%' => $this->localizedNumber($this->results->getStartRecord()),
+          '%%end%%' => $this->localizedNumber($this->results->getEndRecord()),
+          '%%total%%' => $this->localizedNumber($recordTotal),
+        ];
+      ?>
+      <?=$this->translate('showing_items_of_html', $transParams); ?>
+    </div>
+
+    <nav class="search-header justify-content-between align-items-center hidden-print">
+      <?=$this->context($this)->renderInContext('myresearch/bulk-action-buttons.phtml', ['idPrefix' => '', 'list' => $list ?? null, 'account' => $this->account])?>
+      <div class="search-controls">
+        <?php if ($recordTotal > 0): ?>
+          <?=$this->render('search/controls/limit.phtml')?>
+          <?=$this->render('search/controls/sort.phtml')?>
+        <?php endif; ?>
+      </div>
+    </nav>
+
     <?php $multiPageSelection = ($this->config()->get('config')['Social']['multi_page_favorites_selection'] ?? true) ? ' multi-page-selection' : ''; ?>
     <form class="form-inline<?= $multiPageSelection ?>" id="form-favorites<?=($listId = $list?->getId()) ? '-' . $listId : ''?>" method="post" name="bulkActionForm" action="<?=$this->url('cart-myresearchbulk')?>" data-lightbox data-lightbox-onsubmit="bulkFormHandler">
-      <?=$this->context($this)->renderInContext('myresearch/bulk-action-buttons.phtml', ['idPrefix' => '', 'list' => $list ?? null, 'account' => $this->account])?>
       <input class="hidden all-ids-global" type="text" name="all_ids_global" value="<?= $this->escapeHtmlAttr(json_encode($this->results->getAllIds())) ?>">
       <ul class="record-list">
         <?php foreach ($this->results->getResults() as $i => $current): ?>
@@ -84,6 +81,6 @@
     </form>
     <?=$this->paginationControl($this->results->getPaginator(), 'Sliding', 'Helpers/pagination.phtml', ['params' => ['results' => $this->results]])?>
   <?php else: ?>
-    <p><?=$this->transEsc('You do not have any saved resources')?></p>
+    <p><?=$this->transEsc('There are currenlty no resources in this list.')?></p>
   <?php endif; ?>
 </div>
