@@ -44,6 +44,7 @@ a.title.getFull {
 
 /* You can organize these styles in separate files and @import them */
 @import "bootstrap";
+@import "bootstrap/scss/close";
 /* Include bootstrap theme's scss base */
 @import "components/sidebar";
 @import "partials/_buttons";
