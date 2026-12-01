@@ -55,6 +55,15 @@ $config = [
             ],
         ],
     ],
+    'view_helpers' => [
+        'factories' => [
+            \FreeLibrary\View\Helper\Root\Record::class => \VuFind\View\Helper\Root\RecordFactory::class,
+        ],
+        'aliases' => [
+            'record' => \FreeLibrary\View\Helper\Root\Record::class,
+            \VuFind\View\Helper\Root\Record::class => \FreeLibrary\View\Helper\Root\Record::class,
+        ],
+    ],
     'view_manager' => [
         'template_map' => [
             'auth/linkedin/pintest' => __DIR__ . '/../view/auth/linkedin/pintest.phtml',
