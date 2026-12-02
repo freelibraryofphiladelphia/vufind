@@ -57,21 +57,19 @@ class SymphonyTest extends \PHPUnit\Framework\TestCase
      */
     public function setUp(): void
     {
-        $mainConfig = new Config([
-            'non_holdable_material_types' => [
-                'ItemTypeIDs' => ['AREFERENCE', 'SHEETMUSIC'],
+        $holdabilityConfig = new Config([
+            'Locations' => ['nonHoldable' => ['ART-VAULT', 'ILL', 'STACKS']],
+            'MaterialTypes' => [
+                'nonHoldable' => ['AREFERENCE', 'SHEETMUSIC'],
             ],
-            'unavailable_statuses' => [
+            'UnavailableStatuses' => [
                 'statuses' => ['In transit', 'Being fixed/mended'],
             ],
-        ]);
-        $iniConfig = new Config([
-            'nonHoldableLoc' => ['ART-VAULT', 'ILL', 'STACKS'],
             'PickupLocations' => ['exclude' => ['MATERIALS', 'BLIND']],
         ]);
         $loader = $this->createMock(ConfigManagerInterface::class);
-        $loader->method('getConfigObject')->willReturn($iniConfig);
-        $holdability = new Holdability($mainConfig, $loader);
+        $loader->method('getConfigObject')->willReturn($holdabilityConfig);
+        $holdability = new Holdability($loader);
 
         $recordLoader = $this->createMock(\VuFind\Record\Loader::class);
         $this->driver = new SymphonyFixture($recordLoader, null, $holdability);
@@ -400,7 +398,6 @@ class SymphonyTest extends \PHPUnit\Framework\TestCase
     public function testParseCallInfoPassthroughWithoutRules()
     {
         $noRulesService = new Holdability(
-            new Config([]),
             (function () {
                 $loader = $this->createMock(\VuFind\Config\ConfigManagerInterface::class);
                 $loader->method('getConfigObject')->willReturn(new Config([]));
@@ -457,12 +454,11 @@ class SymphonyTest extends \PHPUnit\Framework\TestCase
      */
     public function testStatusRuleAppliesWithoutOtherRules()
     {
-        $mainConfig = new Config([
-            'unavailable_statuses' => ['statuses' => ['Being fixed/mended']],
-        ]);
         $loader = $this->createMock(\VuFind\Config\ConfigManagerInterface::class);
-        $loader->method('getConfigObject')->willReturn(new Config([]));
-        $holdability = new Holdability($mainConfig, $loader);
+        $loader->method('getConfigObject')->willReturn(
+            new Config(['UnavailableStatuses' => ['statuses' => ['Being fixed/mended']]])
+        );
+        $holdability = new Holdability($loader);
         $this->assertTrue($holdability->hasHoldabilityRules());
 
         $recordLoader = $this->createMock(\VuFind\Record\Loader::class);
@@ -488,20 +484,18 @@ class SymphonyTest extends \PHPUnit\Framework\TestCase
      */
     public function testGetPickUpLocationsAppliesApiWhitelist()
     {
-        $mainConfig = new Config([
-            'non_holdable_material_types' => ['ItemTypeIDs' => []],
-        ]);
-        $iniConfig = new Config([
-            'nonHoldableLoc' => ['ART-VAULT', 'ILL', 'STACKS'],
-            'PickupLocations' => ['exclude' => ['MATERIALS', 'BLIND']],
+        $holdabilityConfig = new Config([
+            'Locations' => ['nonHoldable' => ['ART-VAULT', 'ILL', 'STACKS']],
+            'MaterialTypes' => ['nonHoldable' => []],
+            'PickupLocations' => [
+                'exclude' => ['MATERIALS', 'BLIND'],
+                'apiUrl' => 'http://example/api',
+            ],
         ]);
         $loader = $this->createMock(\VuFind\Config\ConfigManagerInterface::class);
         $loader->method('getConfigObject')->willReturnCallback(
             fn (string $path) => match ($path) {
-                'nonholdablelocations.ini' => $iniConfig,
-                'flp.ini' => new Config(
-                    ['PickupLocations' => ['apiUrl' => 'http://example/api']]
-                ),
+                'holdability.ini' => $holdabilityConfig,
                 default => new Config([]),
             }
         );
@@ -512,7 +506,7 @@ class SymphonyTest extends \PHPUnit\Framework\TestCase
                 ['sirsi_id' => 'ANDORRA'],
             ]]
         );
-        $holdability = new Holdability($mainConfig, $loader, $downloader);
+        $holdability = new Holdability($loader, $downloader);
 
         $recordLoader = $this->createMock(\VuFind\Record\Loader::class);
         $driver = new SymphonyFixture($recordLoader, null, $holdability);

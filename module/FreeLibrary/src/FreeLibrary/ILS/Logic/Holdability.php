@@ -8,11 +8,8 @@
  * workflows.
  *
  * Configuration sources:
- * - nonholdablelocations.ini: nonHoldableLoc[] (non-holdable item home
- *   locations; also excluded from pickup location lists) and an optional
- *   [PickupLocations] exclude[] list of pickup-only exclusions.
- * - config.ini: [non_holdable_material_types] ItemTypeIDs[] and
- *   [unavailable_statuses] statuses[].
+ * - holdability.ini: [Locations] nonHoldable[], [MaterialTypes] nonHoldable[],
+ *   [UnavailableStatuses] statuses[], and pickup/API settings.
  *
  * PHP version 8
  *
@@ -61,56 +58,44 @@ use function strtoupper;
 class Holdability
 {
     /**
-     * Name of the custom configuration file holding the location lists.
+     * Name of the custom configuration file holding all holdability policy.
      */
-    protected const NON_HOLDABLE_LOCATIONS_FILE = 'nonholdablelocations.ini';
+    protected const HOLDABILITY_CONFIG_FILE = 'holdability.ini';
 
     /**
-     * Name of the Free Library configuration file (API settings).
-     */
-    protected const FLP_CONFIG_FILE = 'flp.ini';
-
-    /**
-     * Cached non-holdable item home locations (from nonholdablelocations.ini).
+     * Cached non-holdable item home locations.
      *
      * @var ?array
      */
     protected ?array $nonHoldableLocations = null;
 
     /**
-     * Cached non-holdable item type IDs (from config.ini).
+     * Cached non-holdable item type IDs.
      *
      * @var ?array
      */
     protected ?array $nonHoldableItemTypes = null;
 
     /**
-     * Cached unavailable statuses (from config.ini).
+     * Cached unavailable statuses.
      *
      * @var ?array
      */
     protected ?array $unavailableStatuses = null;
 
     /**
-     * Cached pickup-only location exclusions (from nonholdablelocations.ini).
+     * Cached pickup-only location exclusions.
      *
      * @var ?array
      */
     protected ?array $pickupExcludedLocations = null;
 
     /**
-     * Cached contents of nonholdablelocations.ini.
+     * Cached contents of holdability.ini.
      *
      * @var ?Config
      */
-    protected ?Config $iniConfig = null;
-
-    /**
-     * Cached contents of flp.ini.
-     *
-     * @var ?Config
-     */
-    protected ?Config $flpConfig = null;
+    protected ?Config $holdabilityConfig = null;
 
     /**
      * Cached API whitelist of active hold pickup locations (null when
@@ -130,13 +115,11 @@ class Holdability
     /**
      * Constructor.
      *
-     * @param Config                  $mainConfig   Main VuFind configuration
      * @param ConfigManagerInterface $configLoader Config file loader
      * @param ?CachingDownloader     $downloader   HTTP client for the
      * pickup location whitelist API (null = API support disabled)
      */
     public function __construct(
-        protected Config $mainConfig,
         protected ConfigManagerInterface $configLoader,
         protected ?CachingDownloader $downloader = null
     ) {
@@ -195,7 +178,7 @@ class Holdability
      * exclusion list with the dynamic API whitelist of active hold
      * pickup branches (when configured); static exclusions always win.
      * When the configured API is unreachable, filtering fails open to
-     * the static lists unless flp.ini sets failClosed = true.
+     * the static lists unless holdability.ini sets failClosed = true.
      *
      * @param string $locationID Symphony library policy ID
      *
@@ -231,33 +214,34 @@ class Holdability
     }
 
     /**
-     * Get flp.ini contents (loaded lazily; a missing or unreadable file
+     * Get holdability.ini contents (loaded lazily; a missing or unreadable file
      * degrades to an empty configuration).
      *
      * @return Config
      */
-    protected function getFlpConfig(): Config
+    protected function getHoldabilityConfig(): Config
     {
-        if (null === $this->flpConfig) {
+        if (null === $this->holdabilityConfig) {
             try {
-                $this->flpConfig = $this->configLoader->getConfigObject(self::FLP_CONFIG_FILE);
+                $this->holdabilityConfig = $this->configLoader
+                    ->getConfigObject(self::HOLDABILITY_CONFIG_FILE);
             } catch (\Throwable $e) {
-                $this->flpConfig = new Config([]);
+                $this->holdabilityConfig = new Config([]);
             }
         }
-        return $this->flpConfig;
+        return $this->holdabilityConfig;
     }
 
     /**
      * Get the API whitelist of active hold pickup locations.
      *
-     * The whitelist is fetched from the URL configured in flp.ini
+     * The whitelist is fetched from the URL configured in holdability.ini
      * ([PickupLocations] apiUrl) and cached through the caching
-     * downloader (see flp.ini [Cache_PickupLocations] for TTL options).
+     * downloader (see [Cache_PickupLocations] for TTL options).
      * Returns null when the whitelist is not configured or the API
      * cannot be reached and the failClosed option is unset (fail
      * open); returns an empty array (blocking all pickup locations)
-     * when the configured API is unreachable and flp.ini sets
+     * when the configured API is unreachable and holdability.ini sets
      * [PickupLocations] failClosed = true.
      *
      * @return ?array Array of uppercase Symphony library policy IDs
@@ -268,14 +252,23 @@ class Holdability
             $this->apiPickupWhitelistLoaded = true;
             $this->apiPickupWhitelist = null;
             try {
-                $apiUrl = (string)$this->getFlpConfig()->get('PickupLocations')?->get('apiUrl');
+                $apiUrl = (string)$this->getHoldabilityConfig()
+                    ->get('PickupLocations')?->get('apiUrl');
                 if ('' !== $apiUrl && null !== $this->downloader) {
                     $this->downloader->setUpCache(
                         'PickupLocations',
                         'PickupLocations',
-                        self::FLP_CONFIG_FILE
+                        self::HOLDABILITY_CONFIG_FILE
                     );
                     $json = $this->downloader->downloadJson($apiUrl);
+                    if (!is_array($json->data ?? null)) {
+                        throw new \UnexpectedValueException('Invalid pickup location response');
+                    }
+                    foreach ($json->data as $branch) {
+                        if (!is_array($branch) || empty($branch['sirsi_id'])) {
+                            throw new \UnexpectedValueException('Invalid pickup location entry');
+                        }
+                    }
                     $this->apiPickupWhitelist = array_map(
                         'strtoupper',
                         array_column($json->data ?? [], 'sirsi_id')
@@ -283,7 +276,7 @@ class Holdability
                 }
             } catch (\Throwable $e) {
                 // On API failure, fail open to the static lists unless
-                // flp.ini configures failClosed behavior:
+                // holdability.ini configures failClosed behavior:
                 $this->apiPickupWhitelist = $this->apiFailureFailsClosed()
                     ? [] : null;
             }
@@ -294,34 +287,15 @@ class Holdability
     /**
      * Should an unreachable API block all pickup locations?
      *
-     * Reads the [PickupLocations] failClosed setting from flp.ini
+     * Reads the [PickupLocations] failClosed setting from holdability.ini
      * (default: false = fail open).
      *
      * @return bool
      */
     protected function apiFailureFailsClosed(): bool
     {
-        $setting = $this->getFlpConfig()->get('PickupLocations')?->get('failClosed');
+        $setting = $this->getHoldabilityConfig()->get('PickupLocations')?->get('failClosed');
         return filter_var($setting, FILTER_VALIDATE_BOOLEAN);
-    }
-
-    /**
-     * Get nonholdablelocations.ini contents (loaded lazily; a missing or
-     * unreadable file degrades to an empty configuration).
-     *
-     * @return Config
-     */
-    protected function getIniConfig(): Config
-    {
-        if (null === $this->iniConfig) {
-            try {
-                $this->iniConfig = $this->configLoader
-                    ->getConfigObject(self::NON_HOLDABLE_LOCATIONS_FILE);
-            } catch (\Throwable $e) {
-                $this->iniConfig = new Config([]);
-            }
-        }
-        return $this->iniConfig;
     }
 
     /**
@@ -333,7 +307,10 @@ class Holdability
     {
         return $this->nonHoldableLocations ??= array_map(
             'strtoupper',
-            $this->extractList($this->getIniConfig(), 'nonHoldableLoc')
+            $this->extractList(
+                $this->getHoldabilityConfig()->get('Locations'),
+                'nonHoldable'
+            )
         );
     }
 
@@ -347,8 +324,8 @@ class Holdability
         return $this->nonHoldableItemTypes ??= array_map(
             'strtoupper',
             $this->extractList(
-                $this->mainConfig->get('non_holdable_material_types'),
-                'ItemTypeIDs'
+                $this->getHoldabilityConfig()->get('MaterialTypes'),
+                'nonHoldable'
             )
         );
     }
@@ -361,7 +338,7 @@ class Holdability
     protected function getUnavailableStatuses(): array
     {
         return $this->unavailableStatuses ??= $this->extractList(
-            $this->mainConfig->get('unavailable_statuses'),
+            $this->getHoldabilityConfig()->get('UnavailableStatuses'),
             'statuses'
         );
     }
@@ -376,7 +353,7 @@ class Holdability
         return $this->pickupExcludedLocations ??= array_map(
             'strtoupper',
             $this->extractList(
-                $this->getIniConfig()->get('PickupLocations'),
+                $this->getHoldabilityConfig()->get('PickupLocations'),
                 'exclude'
             )
         );

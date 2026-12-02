@@ -43,32 +43,21 @@ use VuFind\Config\ConfigManagerInterface;
 class HoldabilityTest extends \PHPUnit\Framework\TestCase
 {
     /**
-     * Get a sample main configuration array.
-     *
-     * @return array
-     */
-    protected function getMainConfigData(): array
-    {
-        return [
-            'non_holdable_material_types' => [
-                'ItemTypeIDs' => ['AREFERENCE', 'SHEETMUSIC'],
-            ],
-            'unavailable_statuses' => [
-                'statuses' => ['In transit', 'Being fixed/mended'],
-            ],
-        ];
-    }
-
-    /**
-     * Get a sample nonholdablelocations.ini configuration object.
+     * Get a sample holdability.ini configuration object.
      *
      * @param bool $withPickupSection Include the [PickupLocations] section?
      *
      * @return Config
      */
-    protected function getNonHoldableConfig(bool $withPickupSection = true): Config
+    protected function getHoldabilityConfig(bool $withPickupSection = true): Config
     {
-        $data = ['nonHoldableLoc' => ['ART-VAULT', 'ILL', 'STACKS']];
+        $data = [
+            'Locations' => ['nonHoldable' => ['ART-VAULT', 'ILL', 'STACKS']],
+            'MaterialTypes' => ['nonHoldable' => ['AREFERENCE', 'SHEETMUSIC']],
+            'UnavailableStatuses' => [
+                'statuses' => ['In transit', 'Being fixed/mended'],
+            ],
+        ];
         if ($withPickupSection) {
             $data['PickupLocations'] = ['exclude' => ['MATERIALS', 'BLIND']];
         }
@@ -76,35 +65,49 @@ class HoldabilityTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
+     * Get a holdability config with pickup API settings.
+     *
+     * @param bool $failClosed Whether API failures should block pickup.
+     *
+     * @return Config
+     */
+    protected function getApiConfig(bool $failClosed = false): Config
+    {
+        $data = $this->getHoldabilityConfig()->toArray();
+        $data['PickupLocations']['apiUrl'] = 'http://example/api';
+        $data['PickupLocations']['failClosed'] = $failClosed ? 'true' : 'false';
+        return new Config($data);
+    }
+
+    /**
      * Build a Holdability service with a mocked config plugin manager.
      *
-     * @param array    $mainData   Main config data (null = file with no sections)
-     * @param ?Config  $iniConfig  nonholdablelocations.ini contents (null = file missing)
+     * @param ?Config  $holdabilityConfig holdability.ini contents (null = file missing)
      *
      * @return Holdability
      */
-    protected function getService(?array $mainData = null, ?Config $iniConfig = null): Holdability
+    protected function getService(?Config $holdabilityConfig = null): Holdability
     {
         $loader = $this->createMock(ConfigManagerInterface::class);
-        if (null === $iniConfig) {
+        if (null === $holdabilityConfig) {
             $loader->method('getConfigObject')
                 ->willThrowException(new \VuFind\Exception\ConfigException('not found'));
         } else {
             $loader->method('getConfigObject')
-                ->with('nonholdablelocations.ini')
-                ->willReturn($iniConfig);
+                ->with('holdability.ini')
+                ->willReturn($holdabilityConfig);
         }
-        return new Holdability(new Config($mainData ?? []), $loader);
+        return new Holdability($loader);
     }
 
     /**
-     * Test location holdability checks against nonHoldableLoc list.
+     * Test location holdability checks against the [Locations] list.
      *
      * @return void
      */
     public function testIsLocationHoldable()
     {
-        $service = $this->getService($this->getMainConfigData(), $this->getNonHoldableConfig());
+        $service = $this->getService($this->getHoldabilityConfig());
         $this->assertFalse($service->isLocationHoldable('ART-VAULT'));
         $this->assertFalse($service->isLocationHoldable('ILL'));
         $this->assertFalse($service->isLocationHoldable('STACKS'));
@@ -113,13 +116,13 @@ class HoldabilityTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * Test item type holdability checks against ItemTypeIDs list.
+     * Test item type holdability checks against the [MaterialTypes] list.
      *
      * @return void
      */
     public function testIsItemTypeHoldable()
     {
-        $service = $this->getService($this->getMainConfigData(), $this->getNonHoldableConfig());
+        $service = $this->getService($this->getHoldabilityConfig());
         $this->assertFalse($service->isItemTypeHoldable('AREFERENCE'));
         $this->assertFalse($service->isItemTypeHoldable('SHEETMUSIC'));
         $this->assertTrue($service->isItemTypeHoldable('ABOOK'));
@@ -132,22 +135,22 @@ class HoldabilityTest extends \PHPUnit\Framework\TestCase
      */
     public function testIsStatusUnavailable()
     {
-        $service = $this->getService($this->getMainConfigData(), $this->getNonHoldableConfig());
+        $service = $this->getService($this->getHoldabilityConfig());
         $this->assertTrue($service->isStatusUnavailable('In transit'));
         $this->assertTrue($service->isStatusUnavailable('Being fixed/mended'));
         $this->assertFalse($service->isStatusUnavailable('Checked in'));
     }
 
     /**
-     * Test pickup location allowance against both the nonHoldableLoc list
+     * Test pickup location allowance against both the [Locations] list
      * and the [PickupLocations] exclude list.
      *
      * @return void
      */
     public function testIsPickupLocationAllowed()
     {
-        $service = $this->getService($this->getMainConfigData(), $this->getNonHoldableConfig());
-        // Blocked by top-level nonHoldableLoc list:
+        $service = $this->getService($this->getHoldabilityConfig());
+        // Blocked by the [Locations] list:
         $this->assertFalse($service->isPickupLocationAllowed('ART-VAULT'));
         $this->assertFalse($service->isPickupLocationAllowed('STACKS'));
         // Blocked by [PickupLocations] exclude list:
@@ -160,15 +163,14 @@ class HoldabilityTest extends \PHPUnit\Framework\TestCase
 
     /**
      * Test that pickup filtering works with no [PickupLocations] section
-     * (top-level list still applies).
+     * (the [Locations] list still applies).
      *
      * @return void
      */
     public function testPickupFilteringWithoutPickupSection()
     {
         $service = $this->getService(
-            $this->getMainConfigData(),
-            $this->getNonHoldableConfig(false)
+            $this->getHoldabilityConfig(false)
         );
         $this->assertFalse($service->isPickupLocationAllowed('ART-VAULT'));
         $this->assertTrue($service->isPickupLocationAllowed('MATERIALS'));
@@ -176,17 +178,17 @@ class HoldabilityTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * Test that a missing nonholdablelocations.ini degrades gracefully
+     * Test that a missing holdability.ini degrades gracefully
      * (everything holdable and allowed).
      *
      * @return void
      */
     public function testMissingIniFileDegradesGracefully()
     {
-        $service = $this->getService($this->getMainConfigData(), null);
+        $service = $this->getService(null);
         $this->assertTrue($service->isLocationHoldable('ART-VAULT'));
         $this->assertTrue($service->isPickupLocationAllowed('MATERIALS'));
-        $this->assertTrue($service->hasHoldabilityRules());
+        $this->assertFalse($service->hasHoldabilityRules());
     }
 
     /**
@@ -196,9 +198,9 @@ class HoldabilityTest extends \PHPUnit\Framework\TestCase
      */
     public function testMissingMainConfigSectionsDegradeGracefully()
     {
-        $service = $this->getService([], $this->getNonHoldableConfig());
-        $this->assertTrue($service->isItemTypeHoldable('AREFERENCE'));
-        $this->assertFalse($service->isStatusUnavailable('In transit'));
+        $service = $this->getService($this->getHoldabilityConfig());
+        $this->assertFalse($service->isItemTypeHoldable('AREFERENCE'));
+        $this->assertTrue($service->isStatusUnavailable('In transit'));
         $this->assertTrue($service->hasHoldabilityRules());
     }
 
@@ -209,7 +211,7 @@ class HoldabilityTest extends \PHPUnit\Framework\TestCase
      */
     public function testHasHoldabilityRules()
     {
-        $service = $this->getService($this->getMainConfigData(), $this->getNonHoldableConfig());
+        $service = $this->getService($this->getHoldabilityConfig());
         $this->assertTrue($service->hasHoldabilityRules());
     }
 
@@ -220,7 +222,7 @@ class HoldabilityTest extends \PHPUnit\Framework\TestCase
      */
     public function testHasHoldabilityRulesWithNoRules()
     {
-        $service = $this->getService([], new Config([]));
+        $service = $this->getService(new Config([]));
         $this->assertFalse($service->hasHoldabilityRules());
         $this->assertTrue($service->isLocationHoldable('ART-VAULT'));
         $this->assertTrue($service->isItemTypeHoldable('AREFERENCE'));
@@ -235,8 +237,8 @@ class HoldabilityTest extends \PHPUnit\Framework\TestCase
      */
     public function testHasHoldabilityRulesWithOnlyStatuses()
     {
-        $mainData = ['unavailable_statuses' => ['statuses' => ['In transit']]];
-        $service = $this->getService($mainData, new Config([]));
+        $config = new Config(['UnavailableStatuses' => ['statuses' => ['In transit']]]);
+        $service = $this->getService($config);
         $this->assertTrue($service->hasHoldabilityRules());
     }
 
@@ -248,8 +250,8 @@ class HoldabilityTest extends \PHPUnit\Framework\TestCase
      */
     public function testScalarListValueIsTreatedAsSingleItem()
     {
-        $ini = new Config(['nonHoldableLoc' => 'ART-VAULT']);
-        $service = $this->getService($this->getMainConfigData(), $ini);
+        $ini = new Config(['Locations' => ['nonHoldable' => 'ART-VAULT']]);
+        $service = $this->getService($ini);
         $this->assertFalse($service->isLocationHoldable('ART-VAULT'));
         $this->assertTrue($service->isLocationHoldable('STACKS'));
         $this->assertTrue($service->hasHoldabilityRules());
@@ -263,13 +265,11 @@ class HoldabilityTest extends \PHPUnit\Framework\TestCase
      */
     public function testLocationAndTypeMatchingIsCaseInsensitive()
     {
-        $mainData = [
-            'non_holdable_material_types' => [
-                'ItemTypeIDs' => ['areference'],
-            ],
-        ];
-        $ini = new Config(['nonHoldableLoc' => ['art-vault']]);
-        $service = $this->getService($mainData, $ini);
+        $ini = new Config([
+            'Locations' => ['nonHoldable' => ['art-vault']],
+            'MaterialTypes' => ['nonHoldable' => ['areference']],
+        ]);
+        $service = $this->getService($ini);
         $this->assertFalse($service->isLocationHoldable('ART-VAULT'));
         $this->assertTrue($service->isLocationHoldable('STACKS'));
         $this->assertFalse($service->isItemTypeHoldable('AREFERENCE'));
@@ -282,24 +282,23 @@ class HoldabilityTest extends \PHPUnit\Framework\TestCase
      * optional API downloader.
      *
      * @param ?object $downloader CachingDownloader mock (null = no API support)
-     * @param ?Config $flpConfig  flp.ini contents (null = file missing)
+     * @param ?Config $holdabilityConfig holdability.ini contents (null = file missing)
      *
      * @return Holdability
      */
-    protected function getApiService(?object $downloader, ?Config $flpConfig = null): Holdability
+    protected function getApiService(?object $downloader, ?Config $holdabilityConfig = null): Holdability
     {
         $loader = $this->createMock(ConfigManagerInterface::class);
         $loader->method('getConfigObject')->willReturnCallback(
-            function (string $path) use ($flpConfig) {
+            function (string $path) use ($holdabilityConfig) {
                 return match ($path) {
-                    'nonholdablelocations.ini' => $this->getNonHoldableConfig(),
-                    'flp.ini' => $flpConfig
+                    'holdability.ini' => $holdabilityConfig
                         ?? throw new \VuFind\Exception\ConfigException('not found'),
                     default => new Config([]),
                 };
             }
         );
-        return new Holdability(new Config($this->getMainConfigData()), $loader, $downloader);
+        return new Holdability($loader, $downloader);
     }
 
     /**
@@ -318,8 +317,7 @@ class HoldabilityTest extends \PHPUnit\Framework\TestCase
                 ['sirsi_id' => 'MATERIALS'],
             ]]
         );
-        $flp = new Config(['PickupLocations' => ['apiUrl' => 'http://example/api']]);
-        $service = $this->getApiService($downloader, $flp);
+        $service = $this->getApiService($downloader, $this->getApiConfig());
 
         // Whitelisted (case-insensitive):
         $this->assertTrue($service->isPickupLocationAllowed('ANDORRA'));
@@ -343,8 +341,7 @@ class HoldabilityTest extends \PHPUnit\Framework\TestCase
         $downloader->method('downloadJson')->willThrowException(
             new \VuFind\Exception\HttpDownloadException('unreachable', 'http://example/api')
         );
-        $flp = new Config(['PickupLocations' => ['apiUrl' => 'http://example/api']]);
-        $service = $this->getApiService($downloader, $flp);
+        $service = $this->getApiService($downloader, $this->getApiConfig());
 
         // Fail open: API unavailable -> static-only behavior:
         $this->assertTrue($service->isPickupLocationAllowed('FALLS'));
@@ -355,7 +352,44 @@ class HoldabilityTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * Test that a missing flp.ini leaves static filtering in charge and
+     * Test that malformed successful API responses use the configured failure
+     * behavior rather than becoming an empty whitelist.
+     *
+     * @return void
+     */
+    public function testMalformedApiResponseFailsOpen()
+    {
+        $downloader = $this->createMock(\VuFind\Http\CachingDownloader::class);
+        $downloader->method('downloadJson')->willReturn((object)[]);
+        $service = $this->getApiService($downloader, $this->getApiConfig());
+
+        $this->assertTrue($service->isPickupLocationAllowed('FALLS'));
+        $this->assertFalse($service->isPickupLocationAllowed('MATERIALS'));
+    }
+
+    /**
+     * Test that the consolidated config file supplies the downloader cache.
+     *
+     * @return void
+     */
+    public function testPickupApiUsesConsolidatedCacheConfig()
+    {
+        $downloader = $this->createMock(\VuFind\Http\CachingDownloader::class);
+        $downloader->expects($this->once())->method('setUpCache')->with(
+            'PickupLocations',
+            'PickupLocations',
+            'holdability.ini'
+        );
+        $downloader->method('downloadJson')->willReturn(
+            (object)['data' => [['sirsi_id' => 'FALLS']]]
+        );
+        $service = $this->getApiService($downloader, $this->getApiConfig());
+
+        $this->assertTrue($service->isPickupLocationAllowed('FALLS'));
+    }
+
+    /**
+     * Test that a missing holdability.ini leaves static filtering in charge and
      * never touches the API.
      *
      * @return void
@@ -368,7 +402,7 @@ class HoldabilityTest extends \PHPUnit\Framework\TestCase
 
         $this->assertTrue($service->isPickupLocationAllowed('FALLS'));
         $this->assertTrue($service->isPickupLocationAllowed('ANDORRA'));
-        $this->assertFalse($service->isPickupLocationAllowed('MATERIALS'));
+        $this->assertTrue($service->isPickupLocationAllowed('MATERIALS'));
     }
 
     /**
@@ -383,10 +417,7 @@ class HoldabilityTest extends \PHPUnit\Framework\TestCase
         $downloader->method('downloadJson')->willThrowException(
             new \VuFind\Exception\HttpDownloadException('unreachable', 'http://example/api')
         );
-        $flp = new Config(
-            ['PickupLocations' => ['apiUrl' => 'http://example/api', 'failClosed' => 'true']]
-        );
-        $service = $this->getApiService($downloader, $flp);
+        $service = $this->getApiService($downloader, $this->getApiConfig(true));
 
         // Fail closed: even allowed branches are blocked:
         $this->assertFalse($service->isPickupLocationAllowed('ANDORRA'));
@@ -403,8 +434,10 @@ class HoldabilityTest extends \PHPUnit\Framework\TestCase
     {
         $downloader = $this->createMock(\VuFind\Http\CachingDownloader::class);
         $downloader->expects($this->never())->method('downloadJson');
-        $flp = new Config(['PickupLocations' => ['failClosed' => 'true']]);
-        $service = $this->getApiService($downloader, $flp);
+        $config = $this->getHoldabilityConfig();
+        $data = $config->toArray();
+        $data['PickupLocations']['failClosed'] = 'true';
+        $service = $this->getApiService($downloader, new Config($data));
 
         // No apiUrl -> static-only behavior, not fail-closed:
         $this->assertTrue($service->isPickupLocationAllowed('ANDORRA'));

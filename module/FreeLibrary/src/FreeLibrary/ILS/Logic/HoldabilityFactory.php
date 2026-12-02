@@ -68,7 +68,6 @@ class HoldabilityFactory implements FactoryInterface
         }
         $configManager = $container->get(\VuFind\Config\ConfigManagerInterface::class);
         return new $requestedName(
-            $configManager->getConfigObject('config'),
             $configManager,
             $container->get(\VuFind\Http\CachingDownloader::class)
         );
