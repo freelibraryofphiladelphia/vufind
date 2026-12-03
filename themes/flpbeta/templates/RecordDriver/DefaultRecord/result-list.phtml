@@ -220,7 +220,7 @@
       <?php endif; ?>
 
       <div class="hidden mb-2" data-flp-library-use>
-        <strong>In-Library Use Only</strong>
+        <strong><?=$this->transEsc('In-Library Use Only')?></strong>
       </div>
 
       <?php if ($this->userlist()->getMode() !== 'disabled'): ?>

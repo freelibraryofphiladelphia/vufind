@@ -59,7 +59,7 @@
 
     <?php if (empty($holdingTitleHold) || !$hasHoldableItem): ?>
       <div class="alert alert-info">
-        <strong>In-Library Use Only</strong>
+        <strong><?=$this->transEsc('In-Library Use Only')?></strong>
         <div>
           Some items in our catalog can not be placed on hold or checked out. These items can only be viewed and used
           inside the library. Please view the holdings information to find the library the material is located.
