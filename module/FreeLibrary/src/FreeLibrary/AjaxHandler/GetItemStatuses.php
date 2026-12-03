@@ -13,9 +13,9 @@ class GetItemStatuses extends \VuFind\AjaxHandler\GetItemStatuses
    *
    * @return array
    */
-  protected function getItemStatus( $record, $locationSetting, $callnumberSetting) {
+  protected function getItemStatus($record, $locationSetting, $callnumberSetting) {
 
-    $result = parent::getItemStatus( $record, $locationSetting, $callnumberSetting);
+    $result = parent::getItemStatus($record, $locationSetting, $callnumberSetting);
 
     $result['is_holdable'] = false;
 
