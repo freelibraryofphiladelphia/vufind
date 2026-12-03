@@ -12,12 +12,20 @@ VuFind.register('itemStatuses', function ItemStatuses() {
   function displayItemStatus(result, el) {
 
     // Free Library: Show Place Hold only for eligible records.
-    const holdButton = el.querySelector('.flp-hold-button');
+    const holdButton = el.querySelector('[data-flp-hold-button]');
+    const libraryUse = el.querySelector('[data-flp-library-use]');
 
     if (holdButton) {
       holdButton.classList.toggle(
         'hidden',
         result.is_holdable !== true
+      );
+    }
+
+    if (libraryUse) {
+      libraryUse.classList.toggle(
+        'hidden',
+        result.is_holdable === true
       );
     }
 
