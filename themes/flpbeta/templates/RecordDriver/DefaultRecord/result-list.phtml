@@ -201,9 +201,7 @@
         <span class="icon-link__label"><?=$this->transEsc('standalone_record_link')?></span>
       </a>
 
-      <?php
-        $holdingTitleHold = $this->driver->tryMethod('getRealTimeTitleHold');
-      ?>
+      <?php $holdingTitleHold = $this->driver->tryMethod('getRealTimeTitleHold'); ?>
 
       <?php if (!empty($holdingTitleHold)): ?>
         <a
