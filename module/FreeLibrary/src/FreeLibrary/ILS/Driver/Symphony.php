@@ -70,19 +70,10 @@ class Symphony extends \VuFind\ILS\Driver\Symphony
      *
      * @return array
      */
-    protected function parseCallInfo(
-        $callInfos,
-        $titleID,
-        $is_holdable = false,
-        $bound_in = null
-    ) {
+    protected function parseCallInfo( $callInfos, $titleID, $is_holdable = false, $bound_in = null) {
+
         // Preserve standard VuFind Symphony processing.
-        $items = parent::parseCallInfo(
-            $callInfos,
-            $titleID,
-            $is_holdable,
-            $bound_in
-        );
+        $items = parent::parseCallInfo( $callInfos, $titleID, $is_holdable, $bound_in);
 
         $excludedTypes = $this->config['NonHoldableMaterialTypes']['ItemTypeIDs'] ?? [];
         $excludedLocations = $this->config['NonHoldableLocations']['LocationIDs'] ?? [];
@@ -91,6 +82,7 @@ class Symphony extends \VuFind\ILS\Driver\Symphony
         $rawItems = [];
 
         foreach ((array) (is_array($callInfos) ? $callInfos : [$callInfos]) as $callInfo) {
+
             if (!isset($callInfo->ItemInfo)) {
                 continue;
             }
@@ -106,6 +98,7 @@ class Symphony extends \VuFind\ILS\Driver\Symphony
 
         // Apply eligibility rules to the parsed holdings.
         foreach ($items as &$item) {
+
             $itemID = (string) ($item['item_id'] ?? '');
 
             if (!isset($rawItems[$itemID])) {
@@ -124,7 +117,6 @@ class Symphony extends \VuFind\ILS\Driver\Symphony
         }
 
         unset($item);
-
         return $items;
     }
 
