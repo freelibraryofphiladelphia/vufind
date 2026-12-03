@@ -21,8 +21,12 @@
       <?php endif; ?>
 
       <!-- Display hold button on record detail page -->
-      <?php $holdingTitleHold = $this->driver->tryMethod('getRealTimeTitleHold'); ?>
-      <?php if (!empty($holdingTitleHold)): ?>
+      <?php
+        $holdingTitleHold = $this->driver->tryMethod('getRealTimeTitleHold');
+        $hasHoldableItem = $this->holdEligibility($this->driver);
+      ?>
+
+      <?php if (!empty($holdingTitleHold) && $hasHoldableItem): ?>
         <a class="btn btn-info text-center my-2 placehold hidden-print" data-lightbox title="<?=$this->transEscAttr('request_place_text')?>" href="<?=$this->escapeHtmlAttr($this->recordLinker()->getRequestUrl($holdingTitleHold))?>">
           <?=$this->icon('user-holds', 'icon-link__icon') ?>
           <?=$this->transEsc('title_hold_place')?>

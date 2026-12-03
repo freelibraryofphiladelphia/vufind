@@ -61,6 +61,74 @@ class Symphony extends \VuFind\ILS\Driver\Symphony
     }
 
     /**
+     * Apply Free Library hold eligibility rules to Symphony items.
+     *
+     * @param object|array $callInfos Symphony call information
+     * @param int          $titleID   Bibliographic record ID
+     * @param bool         $is_holdable Symphony title-level holdability
+     * @param int|null     $bound_in  Parent title ID
+     *
+     * @return array
+     */
+    protected function parseCallInfo(
+        $callInfos,
+        $titleID,
+        $is_holdable = false,
+        $bound_in = null
+    ) {
+        // Preserve standard VuFind Symphony processing.
+        $items = parent::parseCallInfo(
+            $callInfos,
+            $titleID,
+            $is_holdable,
+            $bound_in
+        );
+
+        $excludedTypes = $this->config['NonHoldableMaterialTypes']['ItemTypeIDs'] ?? [];
+        $excludedLocations = $this->config['NonHoldableLocations']['LocationIDs'] ?? [];
+
+        // Build an item lookup using the original Symphony response.
+        $rawItems = [];
+
+        foreach ((array) (is_array($callInfos) ? $callInfos : [$callInfos]) as $callInfo) {
+            if (!isset($callInfo->ItemInfo)) {
+                continue;
+            }
+
+            $itemInfos = is_array($callInfo->ItemInfo)
+                ? $callInfo->ItemInfo
+                : [$callInfo->ItemInfo];
+
+            foreach ($itemInfos as $itemInfo) {
+                $rawItems[(string) $itemInfo->itemID] = $itemInfo;
+            }
+        }
+
+        // Apply eligibility rules to the parsed holdings.
+        foreach ($items as &$item) {
+            $itemID = (string) ($item['item_id'] ?? '');
+
+            if (!isset($rawItems[$itemID])) {
+                continue;
+            }
+
+            $rawItem = $rawItems[$itemID];
+
+            $itemHoldable =
+                (bool) $is_holdable
+                && !in_array($rawItem->itemTypeID, $excludedTypes, true)
+                && !in_array($rawItem->homeLocationID, $excludedLocations, true);
+
+            $item['is_holdable'] = $itemHoldable;
+            $item['addLink'] = $itemHoldable;
+        }
+
+        unset($item);
+
+        return $items;
+    }
+
+    /**
      * Patron Login.
      *
      * This is responsible for authenticating a patron against the catalog.

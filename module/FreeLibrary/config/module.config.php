@@ -5,6 +5,15 @@ namespace FreeLibrary\Module\Configuration;
 $config = [
     'vufind' => [
         'plugin_managers' => [
+            'ajaxhandler' => [
+                'factories' => [
+                    \FreeLibrary\AjaxHandler\GetItemStatuses::class => \VuFind\AjaxHandler\GetItemStatusesFactory::class,
+                ],
+                'aliases' => [
+                    'getItemStatuses' => \FreeLibrary\AjaxHandler\GetItemStatuses::class,
+                    \VuFind\AjaxHandler\GetItemStatuses::class => \FreeLibrary\AjaxHandler\GetItemStatuses::class,
+                ],
+            ],
             'ils_driver' => [
                 'factories' => [
                     \FreeLibrary\ILS\Driver\Symphony::class => \VuFind\ILS\Driver\SymphonyFactory::class,
@@ -53,6 +62,11 @@ $config = [
                     ],
                 ],
             ],
+        ],
+    ],
+    'view_helpers' => [
+        'invokables' => [
+            'holdEligibility' => \FreeLibrary\View\Helper\HoldEligibility::class,
         ],
     ],
     'view_manager' => [

@@ -201,11 +201,22 @@
         <span class="icon-link__label"><?=$this->transEsc('standalone_record_link')?></span>
       </a>
 
-      <?php $holdingTitleHold = $this->driver->tryMethod('getRealTimeTitleHold'); ?>
+      <?php
+        $holdingTitleHold = $this->driver->tryMethod('getRealTimeTitleHold');
+      ?>
+
       <?php if (!empty($holdingTitleHold)): ?>
-        <a class="btn btn-info text-center my-2 placehold hidden-print" data-lightbox title="<?=$this->transEscAttr('request_place_text')?>" href="<?=$this->escapeHtmlAttr($this->recordLinker()->getRequestUrl($holdingTitleHold))?>">
-          <?=$this->icon('place-hold', 'icon-link__icon') ?>
-          <span><?=$this->transEsc('title_hold_place')?></span>
+        <a
+          class="btn btn-info text-center my-2 placehold flp-hold-button hidden hidden-print"
+          data-lightbox
+          data-record-id="<?= $this->escapeHtmlAttr($this->driver->getUniqueId()) ?>"
+          title="<?= $this->transEscAttr('request_place_text') ?>"
+          href="<?= $this->escapeHtmlAttr(
+            $this->recordLinker()->getRequestUrl($holdingTitleHold)
+          ) ?>"
+        >
+          <?= $this->icon('place-hold', 'icon-link__icon') ?>
+          <span><?= $this->transEsc('title_hold_place') ?></span>
         </a>
       <?php endif; ?>
 
