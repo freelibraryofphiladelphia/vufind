@@ -1,5 +1,10 @@
 ﻿# CHANGELOG
 
+## v11.1.0-flp.9 (2026-12-04)
+
+- Only display Holds buttons on Holdable items
+- Add public booklist view
+
 ## v11.1.0-flp.8 (2026-12-01)
 
 - Prevent patrons from canceling available holds
