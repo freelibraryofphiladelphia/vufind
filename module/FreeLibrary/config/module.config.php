@@ -66,7 +66,7 @@ $config = [
     ],
     'view_helpers' => [
         'invokables' => [
-            'holdEligibility' => \FreeLibrary\View\Helper\HoldEligibility::class,
+            'holdHelper' => \FreeLibrary\View\Helper\HoldHelper::class,
         ],
     ],
     'view_manager' => [

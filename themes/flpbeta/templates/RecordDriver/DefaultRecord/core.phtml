@@ -13,7 +13,8 @@
       ? $this->previewOverride : $recordHelper->getPreviews();
     $rating = $this->driver->isRatingAllowed();
     $holdingTitleHold = $this->driver->tryMethod('getRealTimeTitleHold');
-    $hasHoldableItem = $this->holdEligibility($this->driver);
+    $isHoldable = $this->holdHelper()->isHoldable($this->driver);
+    $isOverDrive = $this->holdHelper()->isOverDrive($this->driver);
   ?>
   <?php if ($QRCode || $cover || $preview || $rating): ?>
     <div class="media-left <?=$this->escapeHtmlAttr($coverDetails['size'])?> img-col flex-column">
@@ -23,7 +24,7 @@
       <?php endif; ?>
 
       <!-- Display hold button if item is holdable -->
-      <?php if (!empty($holdingTitleHold) && $hasHoldableItem): ?>
+      <?php if (!empty($holdingTitleHold) && $isHoldable): ?>
         <a class="btn btn-info text-center my-2 placehold hidden-print" data-lightbox title="<?=$this->transEscAttr('request_place_text')?>" href="<?=$this->escapeHtmlAttr($this->recordLinker()->getRequestUrl($holdingTitleHold))?>">
           <?=$this->icon('user-holds', 'icon-link__icon') ?>
           <?=$this->transEsc('title_hold_place')?>
@@ -57,14 +58,16 @@
 
     <h1<?=$this->schemaOrg()->getAttributes(['property' => 'name'])?>><?=$this->escapeOrCleanHtml($this->driver->getShortTitle(), 'title', renderingContext: 'heading') . ' ' . $this->escapeOrCleanHtml($this->driver->getSubtitle(), 'title', renderingContext: 'heading') . ' ' . $this->escapeOrCleanHtml($this->driver->getTitleSection(), 'title', renderingContext: 'heading')?></h1>
 
-    <?php if (empty($holdingTitleHold) || !$hasHoldableItem): ?>
-      <div class="alert alert-info">
-        <strong><?=$this->transEsc('In-Library Use Only')?></strong>
-        <div>
-          Some items in our catalog can not be placed on hold or checked out. These items can only be viewed and used
-          inside the library. Please view the holdings information to find the library the material is located.
+    <?php if (!$isOverDrive): ?>
+      <?php if (empty($holdingTitleHold) || !$isHoldable): ?>
+        <div class="alert alert-info">
+          <strong><?=$this->transEsc('In-Library Use Only')?></strong>
+          <div>
+            Some items in our catalog can not be placed on hold or checked out. These items can only be viewed and used
+            inside the library. Please view the holdings information to find the library the material is located.
+          </div>
         </div>
-      </div>
+      <?php endif; ?>
     <?php endif; ?>
 
     <?php if ($this->driver->getExtraDetail('cached_record') && !$this->translationEmpty('cached_record_warning')): ?>
