@@ -1,0 +1,5 @@
+# Daily Biblio Sanitize + Atomic Shadow Reindex (daily at 1:00 AM)
+0 1 * * * /usr/local/bin/solr-pipeline-biblio
+
+# Weekly Authority Sanitize + Reindex (every Sunday at 5:00 AM)
+0 5 * * 0 /usr/local/bin/solr-pipeline-authority

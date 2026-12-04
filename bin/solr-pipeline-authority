@@ -1,0 +1,55 @@
+#!/bin/bash
+# /usr/local/bin/weekly-authority-pipeline
+set -o pipefail
+
+LOCK_FILE="/var/run/weekly-authority-pipeline.lock"
+LOG_FILE="/var/solr/logs/solr-reindex-authority.log"
+RAW_MARC="/var/solr/incoming-marc/reindex-authority/authority.mrc"
+CLEAN_MARC="/var/solr/incoming-marc/reindex-authority/authority_clean.mrc"
+
+mkdir -p "$(dirname "$LOG_FILE")"
+
+# Prevent overlapping runs
+exec 200>"$LOCK_FILE"
+if ! flock -n 200; then
+    echo "CRITICAL ERROR: Another weekly-authority-pipeline instance is already running. Aborting." >> "$LOG_FILE"
+    exit 1
+fi
+
+echo "#####################################################" >> "$LOG_FILE"
+echo "### WEEKLY AUTHORITY PIPELINE STARTED: $(date) ###" >> "$LOG_FILE"
+echo "#####################################################" >> "$LOG_FILE"
+
+# Verify raw authority.mrc exists, and is non-empty 
+if [ ! -s "$RAW_MARC" ]; then
+    echo "CRITICAL ERROR: Raw file ${RAW_MARC} is missing or 0 bytes. Aborting." >> "$LOG_FILE"
+    exit 1
+fi
+
+# Step 1: Run MARC sanitization
+echo "[Step 1/2] Running marc-sanitize-authority..." >> "$LOG_FILE"
+/usr/local/bin/marc-sanitize-authority >> "$LOG_FILE" 2>&1
+SANITIZE_EXIT=$?
+
+# Confirm Python exited cleanly AND produced a fresh, non-empty authority_clean.mrc
+if [ $SANITIZE_EXIT -ne 0 ] || [ ! -s "$CLEAN_MARC" ] || [ "$CLEAN_MARC" -ot "$RAW_MARC" ]; then
+    echo "CRITICAL ERROR: marc-sanitize-authority failed (exit=$SANITIZE_EXIT) or did not produce a fresh ${CLEAN_MARC}. Aborting before Solr reindex." >> "$LOG_FILE"
+    exit 1
+fi
+
+# Step 2: Run Solr authority reindex
+echo "[Step 2/2] Running solr-reindex-authority..." >> "$LOG_FILE"
+/usr/local/bin/solr-reindex-authority
+REINDEX_EXIT=$?
+
+if [ $REINDEX_EXIT -ne 0 ]; then
+    echo "CRITICAL ERROR: solr-reindex-authority failed (exit=$REINDEX_EXIT)." >> "$LOG_FILE"
+    exit 1
+fi
+
+# Cleanup raw MARC file after confirmed success
+rm -f "$RAW_MARC"
+echo "Removed processed raw MARC file: ${RAW_MARC}" >> "$LOG_FILE"
+
+echo "### WEEKLY AUTHORITY PIPELINE COMPLETED: $(date) ###" >> "$LOG_FILE"
+echo "" >> "$LOG_FILE"

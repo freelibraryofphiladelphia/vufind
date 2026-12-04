@@ -1,0 +1,56 @@
+#!/bin/bash
+# /usr/local/bin/solr-reindex-authority
+
+export VUFIND_HOME="/usr/local/vufind"
+export VUFIND_LOCAL_DIR="/usr/local/vufind/local"
+export JAVA_HOME="/usr/lib/jvm/java-17-openjdk-amd64"
+
+SOLR_URL="http://localhost:8983/solr"
+AUTHORITY_EXPORT_FILE="/var/solr/incoming-marc/reindex-authority/authority_clean.mrc"
+LOG_FILE="/var/solr/logs/solr-reindex-authority.log"
+
+mkdir -p "$(dirname "$LOG_FILE")"
+
+echo "=========================================" >> "$LOG_FILE"
+echo "=== WEEKLY AUTHORITY REINDEX STARTED: $(date) ===" >> "$LOG_FILE"
+echo "=========================================" >> "$LOG_FILE"
+
+# Ensure clean MARC file exists and is non-empty
+if [ ! -s "$AUTHORITY_EXPORT_FILE" ]; then
+    echo "CRITICAL ERROR: Authority MARC export file ${AUTHORITY_EXPORT_FILE} is missing or empty." >> "$LOG_FILE"
+    exit 1
+fi
+
+# Verify Solr and authority core are online before deleting old records
+PING_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${SOLR_URL}/authority/admin/ping")
+if [ "$PING_STATUS" != "200" ]; then
+    echo "CRITICAL ERROR: Solr core authority is unreachable (HTTP ${PING_STATUS}). Aborting before delete." >> "$LOG_FILE"
+    exit 1
+fi
+
+# 1. Clear out old records from authority
+echo "Clearing out old indices from authority..." >> "$LOG_FILE"
+curl -s -H "Content-Type: application/json" \
+  -d '{"delete":{"query":"*:*"}}' \
+  "${SOLR_URL}/authority/update?commit=true" >> "$LOG_FILE" 2>&1
+
+# 2. Index records directly into authority
+echo "Indexing records into authority..." >> "$LOG_FILE"
+cd "$VUFIND_HOME" || exit 1
+./import-marc-auth.sh "${AUTHORITY_EXPORT_FILE}" >> "$LOG_FILE" 2>&1
+
+if [ $? -ne 0 ]; then
+    echo "CRITICAL ERROR: Automated SolrMarc authority pipeline execution failed." >> "$LOG_FILE"
+    exit 1
+fi
+
+# 3. Optimize the authority core index
+echo "Optimizing authority core index..." >> "$LOG_FILE"
+curl -s "${SOLR_URL}/authority/update?optimize=true&waitSearcher=true" >> "$LOG_FILE" 2>&1
+
+# 4. Log final indexed authority document count
+INDEXED_COUNT=$(curl -s "${SOLR_URL}/authority/select?q=*:*&rows=0&wt=json" | python3 -c "import sys, json; print(json.load(sys.stdin)['response']['numFound'])" 2>/dev/null)
+echo "Verified authority document count: ${INDEXED_COUNT}" >> "$LOG_FILE"
+
+echo "=== WEEKLY AUTHORITY REINDEX ENDED: $(date) ===" >> "$LOG_FILE"
+echo "" >> "$LOG_FILE"
