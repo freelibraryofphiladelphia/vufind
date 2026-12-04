@@ -270,6 +270,124 @@ class Symphony extends \VuFind\ILS\Driver\Symphony
         return $transList;
     }
 
+    /**
+     * Get Patron Holds.
+     *
+     * This is responsible for retrieving all holds by a specific patron.
+     *
+     * @param array $patron The patron array from patronLogin
+     *
+     * @throws ILSException
+     * @return array        Array of the patron's holds on success.
+     */
+    public function getMyHolds($patron)
+    {
+        try {
+            $holdList = [];
+            $options  = ['includePatronHoldInfo' => 'ACTIVE'];
+
+            $result = $this->makeRequest(
+                'patron',
+                'lookupMyAccountInfo',
+                $options,
+                [
+                    'login' => $patron['cat_username'],
+                    'password' => $patron['cat_password'],
+                ]
+            );
+
+            if (!property_exists($result, 'patronHoldInfo')) {
+                return null;
+            }
+
+            $holds = $result->patronHoldInfo;
+            $holds = !is_array($holds) ? [$holds] : $holds;
+
+            foreach ($holds as $hold) {
+                $holdList[] = [
+                    'id' => $hold->titleKey,
+                    //'type' => ,
+                    'location' => $hold->pickupLibraryID,
+                    'reqnum' => $hold->holdKey,
+                    'expire' => !empty($hold->expiresDate) ? date('F j, Y', strtotime($hold->expiresDate)) : null,
+                    'create' => date('F j, Y', strtotime($hold->placedDate)),
+                    'position' => $hold->queuePosition,
+                    'available' => $hold->available,
+                    'item_id' => $hold->itemID,
+                    //'volume' => null,
+                    //'publication_year' => null,
+                    'title' => $hold->title,
+                ];
+            }
+        } catch (SoapFault $e) {
+            return null;
+        } catch (\Exception $e) {
+            $this->throwAsIlsException($e);
+        }
+        return $holdList;
+    }
+
+    /**
+     * Place Hold.
+     *
+     * Attempts to place a hold or recall on a particular item
+     *
+     * @param array $holdDetails An array of item and patron data
+     *
+     * @return array  An array of data on the request including
+     * whether or not it was successful and a system message (if available)
+     */
+    public function placeHold($holdDetails)
+    {
+        try {
+            $options = [];
+            $patron  = $holdDetails['patron'];
+
+            if ($holdDetails['item_id'] != null) {
+                $options['itemID'] = $holdDetails['item_id'];
+            }
+
+            if ($holdDetails['id'] != null) {
+                $options['titleKey'] = $holdDetails['id'];
+            }
+
+            if ($holdDetails['pickUpLocation'] != null) {
+                $options['pickupLibraryID'] = $holdDetails['pickUpLocation'];
+            }
+
+            if (isset($holdDetails['requiredBy']) && $holdDetails['requiredBy'] != null) {
+                $options['expiresDate'] = $holdDetails['requiredBy'];
+            }
+
+            if (isset($holdDetails['comment']) && $holdDetails['comment'] != null) {
+                $options['comment'] = $holdDetails['comment'];
+            }
+
+            $this->makeRequest(
+                'patron',
+                'createMyHold',
+                $options,
+                [
+                    'login' => $patron['cat_username'],
+                    'password' => $patron['cat_password'],
+                ]
+            );
+
+            $result = [
+                'success' => true,
+                'sysMessage' => 'Your hold has been placed.',
+            ];
+            return $result;
+        } catch (SoapFault $e) {
+            $result = [
+                'success' => false,
+                'sysMessage' =>
+                    'We could not place the hold: ' . $e->getMessage(),
+            ];
+            return $result;
+        }
+    }
+
     /******************************
      * FREE LIBRARY FUNCTIONS
      ******************************/
