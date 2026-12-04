@@ -44,11 +44,13 @@ a.title.getFull {
 
 /* You can organize these styles in separate files and @import them */
 @import "bootstrap";
+@import "bootstrap/scss/close";
 /* Include bootstrap theme's scss base */
 @import "components/sidebar";
 @import "partials/_buttons";
 @import "partials/_header";
 @import "partials/_navs";
+@import "partials/_alerts";
 @import "home-page";
 @import "components/search";
 @import "components/advanced-search";
