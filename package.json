@@ -25,10 +25,10 @@
     "check:jsTranslations": "npm run check:jsTranslations --workspaces --if-present --ignore-scripts"
   },
   "workspaces": [
-    "themes/bootstrap5"
+    "themes/bootstrap5",
+    "themes/flpbeta"
   ],
   "dependencies": {
-    "@fortawesome/fontawesome-pro": "^7.3.1",
     "clean-css": "^5.3.3",
     "commander": "^14.0.0",
     "nodemon": "^3.1.10",
