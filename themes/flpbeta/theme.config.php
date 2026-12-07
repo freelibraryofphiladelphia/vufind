@@ -5,9 +5,6 @@ return [
         'custom.scss',
         'footer.scss',
     ],
-    'css' => [
-        'brands.css',
-    ],
     'js' => [
         /**
          * Entries in this section can either be specified as array or as string.
@@ -85,12 +82,6 @@ return [
              * If you want to add various styles, make sure they are first imported through the custom.scss
              * Then just add ,'fa-thin' after the the token name of the icon within the template. See the footer for examples
              */
-            'FontAwesome' => [
-                // Font Awesome Pro 7
-                'template' => 'font',
-                'prefix' => 'fa fa-',
-                'src' => 'custom.scss',
-            ],
             'FontAwesomeBrands' => [
                 // Font Awesome Pro 7
                 'template' => 'font',
