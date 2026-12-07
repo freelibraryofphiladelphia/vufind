@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+import os
+import sys
+from datetime import datetime, timedelta
+
+# 1. Define input and output files
+INPUT_MARC = "/var/solr/incoming-marc/reindex-biblio/biblio.mrc"
+OUTPUT_MARC = "/var/solr/incoming-marc/reindex-biblio/delta_yesterday.mrc"
+CORRUPT_MARC = "/var/solr/incoming-marc/reindex-biblio/corrupted_records.mrc"
+GOOD_MARC = "/var/solr/incoming-marc/reindex-biblio/biblio_clean.mrc"
+
+# 2. Dynamically calculate yesterday's date in 'YYYYMMDD' format
+yesterday = datetime.now() - timedelta(days=1)
+yesterday_str = yesterday.strftime("%Y%m%d").encode('utf-8')
+print(f"Targeting records matching date: {yesterday_str.decode('utf-8')}")
+
+extracted_count = 0
+corrupted_count = 0
+good_count = 0
+total_processed = 0
+
+if not os.path.exists(INPUT_MARC):
+    print(f"CRITICAL ERROR: Input file {INPUT_MARC} not found.")
+    sys.exit(1)
+
+with open(INPUT_MARC, "rb") as infile, \
+     open(OUTPUT_MARC, "wb") as outfile, \
+     open(CORRUPT_MARC, "wb") as corruptfile, \
+     open(GOOD_MARC, "wb") as goodfile:
+
+    file_data = infile.read()
+    file_len = len(file_data)
+    pos = 0
+
+    while pos < file_len:
+        if pos + 24 > file_len:
+            break
+
+        length_bytes = file_data[pos:pos+5]
+
+        # Rule 1: Leader must begin with 5 numeric digits specifying length
+        if length_bytes.isdigit():
+            rec_len = int(length_bytes)
+
+            # Rule 2: Basic bounds checking for standard records
+            if 24 <= rec_len <= 99999 and (pos + rec_len) <= file_len:
+                record_block = file_data[pos:pos+rec_len]
+
+                # Rule 3: Must terminate precisely with the record terminator (0x1D)
+                if record_block[-1] == 0x1d:
+                    try:
+                        # Rule 4: Extract base address of data (positions 12-17)
+                        base_address = int(record_block[12:17])
+
+                        if 24 <= base_address < rec_len:
+                            goodfile.write(record_block)
+                            good_count += 1
+                            total_processed += 1
+
+                            if total_processed % 100000 == 0:
+                                print(f"Processed {total_processed} records...")
+
+                            directory_segment = record_block[24:base_address]
+
+                            if b'980' in directory_segment:
+                                data_segment = record_block[base_address:-1]
+                                if yesterday_str in data_segment:
+                                    outfile.write(record_block)
+                                    extracted_count += 1
+
+                            pos += rec_len
+                            continue
+                    except Exception:
+                        pass
+
+        # Isolate corruption up to the next structural boundary
+        corrupted_count += 1
+        next_sep = file_data.find(b'\x1d', pos)
+        if next_sep != -1 and next_sep < pos + 8192:
+            corrupt_segment = file_data[pos:next_sep+1]
+            corruptfile.write(corrupt_segment)
+            pos = next_sep + 1
+        else:
+            corruptfile.write(file_data[pos:pos+1])
+            pos += 1
+
+print("\n--- Processing Complete ---")
+print(f"Total Valid Records Scanned: {total_processed:,}")
+print(f"Pristine Baseline Generated: {good_count:,} -> {GOOD_MARC}")
+print(f"Corrupted Records Exported:  {corrupted_count:,} -> {CORRUPT_MARC}")
+print(f"Yesterday Deltas Extracted:  {extracted_count:,} -> {OUTPUT_MARC}")
+
+# Abort only if 0 valid records were extracted
+if good_count == 0:
+    print("CRITICAL ERROR: 0 valid records found in input file. Aborting!")
+    sys.exit(1)

@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_DIR="/opt/solr-indexing-config"
+cd "$REPO_DIR"
+
+echo "Checking and deploying updated tracked files..."
+UPDATED=0
+
+# Loop through all tracked files except documentation, examples, and reference crontab
+while IFS= read -r -d '' file; do
+    case "$file" in
+        README.md|.gitignore|*.example)
+            continue
+            ;;
+    esac
+
+    DEST="/$file"
+    if [[ ! -f "$DEST" ]] || ! cmp -s "$file" "$DEST"; then
+        mkdir -p "$(dirname "$DEST")"
+        cp -v "$file" "$DEST"
+        UPDATED=$((UPDATED + 1))
+    fi
+
+    # Mirror biblio/conf changes to biblio_shadow/conf automatically
+    if [[ "$file" == var/solr/data/biblio/conf/* ]]; then
+        SHADOW_DEST="/${file/biblio\/conf/biblio_shadow\/conf}"
+        if [[ ! -f "$SHADOW_DEST" ]] || ! cmp -s "$file" "$SHADOW_DEST"; then
+            mkdir -p "$(dirname "$SHADOW_DEST")"
+            cp -v "$file" "$SHADOW_DEST"
+            UPDATED=$((UPDATED + 1))
+        fi
+    fi
+done < <(git ls-files -z)
+
+# Ensure deployed scripts are executable
+chmod +x /usr/local/bin/marc-sanitize-* /usr/local/bin/solr-* 2>/dev/null || true
+
+# Run your permission fixer if any files were updated
+if [[ "$UPDATED" -gt 0 ]]; then
+    if [[ -x /usr/local/bin/solr-fix-permission ]]; then
+        /usr/local/bin/solr-fix-permission
+    fi
+    echo "Deployment complete ($UPDATED file(s) updated)."
+else
+    echo "Everything is already up to date (0 files changed)."
+fi

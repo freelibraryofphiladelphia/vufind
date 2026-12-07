@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+shopt -s nullglob
+
+echo "=== Permission Audit Started: $(date) ==="
+
+# 1. Enforce strict OpenSSH Chroot path (non-recursive)
+for dir in / /var /var/solr /var/solr/incoming-marc; do
+    chown root:root "$dir"
+    chmod 755 "$dir"
+done
+
+# 2. Enforce Shared Group Sirsi Subfolders & Existing Files
+for subdir in /var/solr/incoming-marc/reindex-biblio /var/solr/incoming-marc/reindex-authority; do
+    mkdir -p "$subdir"
+    chown -R solr:sirsigroup "$subdir"
+    find "$subdir" -type d -exec chmod 2775 {} +
+    find "$subdir" -type f -exec chmod 664 {} +
+done
+
+# 3. Enforce Solr Service Ownership
+for solr_dir in /var/solr/data /var/solr/logs; do
+    mkdir -p "$solr_dir"
+    chown -R solr:solr "$solr_dir"
+done
+
+if [ -d /usr/local/vufind/solr/vufind/jars ]; then
+    chown -R root:solr /usr/local/vufind/solr/vufind/jars
+    chmod 755 /usr/local/vufind/solr/vufind/jars
+fi
+
+# 4. Enforce Linux Execution Rights (only if matching files exist)
+scripts=(/usr/local/bin/solr-* /usr/local/bin/marc-* /usr/local/bin/*-pipeline /usr/local/vufind/*.sh)
+if [ ${#scripts[@]} -gt 0 ]; then
+    chown root:root "${scripts[@]}"
+    chmod 755 "${scripts[@]}"
+fi
+
+echo "=== Permission Audit Complete: SUCCESS ==="

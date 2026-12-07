@@ -1,0 +1,83 @@
+#!/bin/bash
+# /usr/local/bin/solr-reindex-biblio
+
+export VUFIND_HOME="/usr/local/vufind"
+export VUFIND_LOCAL_DIR="/usr/local/vufind/local"
+export JAVA_HOME="/usr/lib/jvm/java-17-openjdk-amd64"
+
+SOLR_URL="http://localhost:8983/solr"
+FULL_EXPORT_FILE="/var/solr/incoming-marc/reindex-biblio/biblio_clean.mrc"
+LOG_FILE="/var/solr/logs/solr-reindex-biblio.log"
+
+mkdir -p "$(dirname "$LOG_FILE")"
+
+echo "=========================================" >> "$LOG_FILE"
+echo "=== DAILY BIBLIO REINDEX STARTED: $(date) ===" >> "$LOG_FILE"
+echo "=========================================" >> "$LOG_FILE"
+
+# Ensure clean MARC file exists and is non-empty
+if [ ! -s "$FULL_EXPORT_FILE" ]; then
+    echo "CRITICAL ERROR: Full export file ${FULL_EXPORT_FILE} is missing or empty." >> "$LOG_FILE"
+    exit 1
+fi
+
+# Verify Solr and biblio_shadow core are online before starting
+PING_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${SOLR_URL}/biblio_shadow/admin/ping")
+if [ "$PING_STATUS" != "200" ]; then
+    echo "CRITICAL ERROR: Solr core biblio_shadow is unreachable (HTTP ${PING_STATUS}). Aborting." >> "$LOG_FILE"
+    exit 1
+fi
+
+# 1. Clear out staging data securely via standard JSON payload
+echo "Clearing out old indices from biblio_shadow..." >> "$LOG_FILE"
+curl -s -H "Content-Type: application/json" \
+ -d '{"delete":{"query":"*:*"}}' \
+ "${SOLR_URL}/biblio_shadow/update?commit=true" >> "$LOG_FILE" 2>&1
+
+# 2. Index records into biblio_shadow using the dedicated staging profile
+echo "Indexing records into biblio_shadow..." >> "$LOG_FILE"
+cd "$VUFIND_HOME" || exit 1
+./import-marc.sh -p import/import_shadow.properties "${FULL_EXPORT_FILE}" >> "$LOG_FILE" 2>&1
+
+if [ $? -ne 0 ]; then
+    echo "CRITICAL ERROR: Automated SolrMarc pipeline execution failed." >> "$LOG_FILE"
+    exit 1
+fi
+
+# 3. Finalize the staging index
+echo "Finalizing shadow core index..." >> "$LOG_FILE"
+curl -s "${SOLR_URL}/biblio_shadow/update?commit=true&waitSearcher=true" >> "$LOG_FILE" 2>&1
+
+# Verify biblio_shadow has at least 1 indexed document before swapping
+INDEXED_COUNT=$(curl -s "${SOLR_URL}/biblio_shadow/select?q=*:*&rows=0&wt=json" | python3 -c "import sys, json; print(json.load(sys.stdin)['response']['numFound'])" 2>/dev/null)
+echo "Verified biblio_shadow document count: ${INDEXED_COUNT}" >> "$LOG_FILE"
+
+if [ -z "$INDEXED_COUNT" ] || [ "$INDEXED_COUNT" -le 0 ]; then
+    echo "CRITICAL ERROR: biblio_shadow has 0 indexed documents. Aborting SWAP!" >> "$LOG_FILE"
+    exit 1
+fi
+
+# 4. Execute the atomic CoreAdmin SWAP command
+echo "Executing atomic SWAP between biblio and biblio_shadow..." >> "$LOG_FILE"
+SWAP_RESPONSE=$(curl -s "${SOLR_URL}/admin/cores?action=SWAP&core=biblio&other=biblio_shadow")
+echo "CoreAdmin Response: ${SWAP_RESPONSE}" >> "$LOG_FILE"
+
+if [[ "$SWAP_RESPONSE" == *"\"status\":0"* ]] || [[ "$SWAP_RESPONSE" == *"status=\"0\""* ]]; then
+    echo "SUCCESS: Atomic SWAP completed successfully with zero downtime." >> "$LOG_FILE"
+else
+    echo "CRITICAL ERROR: SWAP command failed or returned an error payload." >> "$LOG_FILE"
+    exit 1
+fi
+
+# 5. Verify production core after SWAP	 
+POST_PING=$(curl -s -o /dev/null -w "%{http_code}" "${SOLR_URL}/biblio/admin/ping")
+
+if [ "$POST_PING" == "200" ]; then
+    echo "SUCCESS: Production biblio core is online." >> "$LOG_FILE"
+else
+    echo "CRITICAL ERROR: Production biblio core unavailable." >> "$LOG_FILE"
+    exit 1
+fi
+
+echo "=== DAILY BIBLIO REINDEX ENDED: $(date) ===" >> "$LOG_FILE"
+echo "" >> "$LOG_FILE"

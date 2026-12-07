@@ -1,0 +1,32 @@
+#!/bin/bash
+
+ENV_FILE="/etc/default/solr.in.sh"
+WHITELIST_FILE="/etc/solr/whitelist.txt"
+
+# 1. Get SOLR_PORT from config (default 8983)
+[ -f "$ENV_FILE" ] && source "$ENV_FILE"
+SOLR_PORT="${SOLR_PORT:-8983}"
+
+echo "🔐 Resetting and configuring UFW rules for port $SOLR_PORT..."
+
+# 2. Clean out ALL existing SOLR_PORT rules
+while ufw status numbered | grep -E "\[\s*[0-9]+\].*${SOLR_PORT}/tcp" >/dev/null 2>&1; do
+    RULE_NUM=$(ufw status numbered | grep -E "\[\s*[0-9]+\].*${SOLR_PORT}/tcp" | head -n1 | awk -F'[][]' '{print $2}' | xargs)
+    yes | sudo ufw delete $RULE_NUM >/dev/null 2>&1
+done
+
+# 3. Import Whitelist
+if [ -f "$WHITELIST_FILE" ]; then
+    for ip in $(grep -v -E '^\s*(#|$)' "$WHITELIST_FILE" | xargs); do
+        echo "  -> Whitelisting IP: $ip"
+        sudo ufw allow from "$ip" to any port $SOLR_PORT proto tcp >/dev/null
+    done
+else
+    echo "⚠️ Warning: Whitelist file missing. No IPs whitelisted"
+fi
+
+# 4. Append Deny
+yes | sudo ufw deny $SOLR_PORT/tcp >/dev/null
+sudo ufw reload > /dev/null
+
+echo "✅ IP whitelisted and access granted successfully"
