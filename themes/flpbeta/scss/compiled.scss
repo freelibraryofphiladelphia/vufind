@@ -1,10 +1,24 @@
 @use "sass:color";
 
+// Set Font Awesome font path
+@use "@fortawesome/fontawesome-pro/scss/variables" with (
+  $font-path: "../../flpbeta/css/vendor/font-awesome/webfonts"
+);
+
+// Include Font Awesome
+@use "@fortawesome/fontawesome-pro/scss/fontawesome";
+@use "@fortawesome/fontawesome-pro/scss/brands";
+@use "@fortawesome/fontawesome-pro/scss/solid";
+@use "@fortawesome/fontawesome-pro/scss/regular";
+@use "@fortawesome/fontawesome-pro/scss/light";
+@use "@fortawesome/fontawesome-pro/scss/thin";
+@use "@fortawesome/fontawesome-pro/scss/duotone";
+@use "@fortawesome/fontawesome-pro/scss/sharp-duotone-solid";
+
 @import "custom";
 
-
 body {
-    background-color:#fafafa;
+  background-color: #fafafa;
 }
 
 // ** Global background color for active items (e.g., navs or dropdowns).
@@ -62,7 +76,7 @@ $navbar-border-radius: 0;
 
 // Inverted navbar
 // Reset inverted navbar basics
-$navbar-inverse-bg:#222;
+$navbar-inverse-bg: #222;
 
 //== Navs
 //
@@ -195,25 +209,34 @@ h3.popover-header {
   appearance: auto;
 }
 
-.alert.alert-info a { text-decoration: underline; }
+.alert.alert-info a {
+  text-decoration: underline;
+}
 
 .alert-default {
-    background-color: $alert-default-bg;
-    border-color: $alert-default-border-color;
+  background-color: $alert-default-bg;
+  border-color: $alert-default-border-color;
 }
 
 // Improve contrast
 .btn.disabled:active,
 .btn.disabled:focus,
-.btn.disabled:hover { color: #000; }
+.btn.disabled:hover {
+  color: #000;
+}
+
 .list-unstyled {
   margin: 0;
   padding-right: 0;
 }
-.icon-bar { background-color: #888; }
+
+.icon-bar {
+  background-color: #888;
+}
 
 // More/less buttons
-.more-btn, .less-btn {
+.more-btn,
+.less-btn {
   &:not(.facet) {
     @extend .toolbar-btn;
   }
@@ -227,43 +250,68 @@ mark {
 }
 
 // Normalize
-img { max-width: 100%; }
+img {
+  max-width: 100%;
+}
 
 // Bootstrap overrides
 .breadcrumb {
   margin-top: .5rem;
   margin-bottom: .5rem;
 }
+
 .breadcrumb-item {
   display: flex;
-  & + .breadcrumb-item::before {
+
+  &+.breadcrumb-item::before {
     padding-inline-end: var(--bs-breadcrumb-item-padding-x);
   }
 }
-.label { display: inline-block; }
-.popover { width: 250px; }
-.resulthead { @include clearfix(); }
+
+.label {
+  display: inline-block;
+}
+
+.popover {
+  width: 250px;
+}
+
+.resulthead {
+  @include clearfix();
+}
+
 .sub-breadcrumb {
   padding: 5px 10px;
   white-space: nowrap;
-  li {display: inline-block;}
-  li + li:before {
+
+  li {
+    display: inline-block;
+  }
+
+  li+li:before {
     padding-left: 5px;
     padding-right: 5px;
     color: $breadcrumb-color;
     content: "#{$breadcrumb-divider}\00a0";
   }
 }
-.tab-content { padding: 4px; }
+
+.tab-content {
+  padding: 4px;
+}
 
 /* ------ Layout ------ */
 @include media-breakpoint-up(sm) {
 
-  .form-control, .form-select {
+  .form-control,
+  .form-select {
     max-width: 400px;
   }
+
   #modal {
-    .form-control, .form-select {
+
+    .form-control,
+    .form-select {
       max-width: none;
     }
   }
@@ -279,17 +327,22 @@ img { max-width: 100%; }
   left: 0;
 }
 
-.media-body, .media-left, .media-right {
+.media-body,
+.media-left,
+.media-right {
   display: table-cell;
   vertical-align: top;
 }
+
 .media-body {
   width: 10000px;
 }
 
 // Ensure that the containers in main content have proper height so that the footer doesn't extend below them
 .main {
-  .container, .container-fluid {
+
+  .container,
+  .container-fluid {
     @include clearfix();
   }
 }
@@ -298,46 +351,73 @@ footer {
   @extend .container;
   padding: 1rem;
 }
+
 @include media-breakpoint-between(sm, md) {
   .container {
     max-width: initial;
     width: 100%;
   }
 }
+
 @include media-breakpoint-up(sm) {
   .footer-container {
     display: flex;
     width: 100%;
   }
-  .footer-column { flex: 0 1 100%; }
+
+  .footer-column {
+    flex: 0 1 100%;
+  }
 
   // Main content and sidebar widths and float
-  .mainbody { width: 75%; }
-  .sidebar { width: 25%; }
+  .mainbody {
+    width: 75%;
+  }
+
+  .sidebar {
+    width: 25%;
+  }
+
   .mainbody.left,
   .sidebar.left {
     float: left;
   }
+
   .mainbody.left {
     padding-right: 1rem;
   }
+
   .mainbody.right,
   .sidebar.right {
     float: right;
   }
+
   .mainbody.right {
     padding-left: 1rem;
   }
+
   .mainbody.solo {
     width: auto;
     padding-left: 0;
     padding-right: 0;
   }
 }
-.flex { display: flex; }
-.rtl .flex { flex-direction: row-reverse; }
-.flex-col { flex: 0 1 100%; }
-.flex-none { flex: none; }
+
+.flex {
+  display: flex;
+}
+
+.rtl .flex {
+  flex-direction: row-reverse;
+}
+
+.flex-col {
+  flex: 0 1 100%;
+}
+
+.flex-none {
+  flex: none;
+}
 
 .nav.searchbox,
 #searchForm {
@@ -356,12 +436,13 @@ body.rtl .dropdown-menu {
   text-decoration: underline;
 }
 
-.nav > li > a, .nav > li > button {
+.nav>li>a,
+.nav>li>button {
   @extend .icon-link;
   text-decoration: none;
   // Force padding in collapsed menu navbar as well as tabs:
-//   padding-right: $nav-link-padding-x;
-//   padding-left: $nav-link-padding-x;
+  //   padding-right: $nav-link-padding-x;
+  //   padding-left: $nav-link-padding-x;
 
   &:hover,
   &:focus {
@@ -378,19 +459,28 @@ body.rtl .dropdown-menu {
 .browse-container {
   margin-top: 1rem;
 }
+
 @include media-breakpoint-up(sm) {
-  .browse-container { display: flex; }
+  .browse-container {
+    display: flex;
+  }
+
   .browse-list {
     flex-basis: 25%;
     padding-right: 1rem;
   }
-  .browse-list:last-child { padding-right: 0; }
+
+  .browse-list:last-child {
+    padding-right: 0;
+  }
 }
+
 @include media-breakpoint-down(sm) {
   .browse-list.browse-list__hidden-mobile {
     display: none;
   }
 }
+
 // List item styling
 .browse-item {
   position: relative;
@@ -400,6 +490,7 @@ body.rtl .dropdown-menu {
   border-bottom: 0;
   word-wrap: break-word;
 }
+
 .browse-item.active {
   background-color: $primary;
   color: #fff;
@@ -409,14 +500,21 @@ body.rtl .dropdown-menu {
     color: $gray-darker;
   }
 }
-.browse-item:hover { background-color: $nav-link-hover-bg; }
-.browse-item:last-child { border-bottom: 1px solid $list-group-border-color; }
+
+.browse-item:hover {
+  background-color: $nav-link-hover-bg;
+}
+
+.browse-item:last-child {
+  border-bottom: 1px solid $list-group-border-color;
+}
 
 .browse-item.with-badge {
   display: flex;
   justify-content: space-between;
   align-items: center;
   text-decoration: none;
+
   &>.browse-item-text {
     text-decoration: underline;
   }
@@ -424,12 +522,14 @@ body.rtl .dropdown-menu {
   body.rtl & {
     padding-left: 3rem;
     padding-right: 1rem;
+
     .badge {
       left: .25rem;
       right: auto;
     }
   }
 }
+
 .browse-item.view-record {
   padding: 2px 4px;
   font-size: 85%;
@@ -444,53 +544,53 @@ body.rtl .dropdown-menu {
 
 // Start Footer
 footer {
-    background-color: $primary;
+  background-color: $primary;
+  color: #ffffff;
+  font-size: 1rem;
+  max-width: 100%;
+
+  a {
     color: #ffffff;
-    font-size: 1rem;
-    max-width: 100%;
+    text-decoration: none;
+  }
 
-    a {
-      color: #ffffff;
-      text-decoration: none;
-    }
-
-    .container {
-      background-color: $primary;
-    }
+  .container {
+    background-color: $primary;
+  }
 }
 
 // .footer {
 
 // }
 
-  .social {
+.social {
 
-    @extend .list-inline;
+  @extend .list-inline;
 
-    margin: 0.9375rem 0 1.5625rem;
+  margin: 0.9375rem 0 1.5625rem;
 
-    li {
+  li {
 
-      padding: 0;
-      margin-bottom: 0;
+    padding: 0;
+    margin-bottom: 0;
 
-      a {
-        display: flex;
-        font-size: 2rem;
-        text-decoration: none;
-        padding: 0.125rem 0.25rem 0.1875rem;
+    a {
+      display: flex;
+      font-size: 2rem;
+      text-decoration: none;
+      padding: 0.125rem 0.25rem 0.1875rem;
 
-        &:focus {
-          outline: 1px dashed #fff;
-        }
+      &:focus {
+        outline: 1px dashed #fff;
+      }
 
-        span.fa-envelope {
-          position: relative;
-          top: -1px;
-        }
+      span.fa-envelope {
+        position: relative;
+        top: -1px;
       }
     }
   }
+}
 
 .alert {
   padding: 8px;
