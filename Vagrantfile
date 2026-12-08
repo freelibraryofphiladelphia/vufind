@@ -97,7 +97,12 @@ Vagrant.configure("2") do |config|
     # Set up cache and config permissions.
     chown -R www-data:www-data /vufindlocal/cache /vufindlocal/config/vufind
     chmod 777 /vufindlocal/cache/cli
-
+    
+    # Set up expected log:
+    sudo touch /var/log/vufind.log
+    sudo chmod 644 /var/log/vufind.log
+    sudo chown www-data:www-data /var/log/vufind.log
+    
     # Set up profile for command line.
     echo export VUFIND_HOME=/vagrant > /etc/profile.d/vufind.sh
     echo export VUFIND_LOCAL_DIR=/vufindlocal >> /etc/profile.d/vufind.sh
