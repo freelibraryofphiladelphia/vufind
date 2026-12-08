@@ -2,11 +2,29 @@
 
 namespace FreeLibrary\ILS\Driver;
 
+use FreeLibrary\ILS\Logic\PickupLocations;
 use SoapFault;
+use VuFind\Cache\Manager;
 use VuFind\Exception\ILS as ILSException;
+use VuFind\Record\Loader;
 
 class Symphony extends \VuFind\ILS\Driver\Symphony
 {
+    /**
+     * Constructor.
+     *
+     * @param Loader          $loader          Record loader
+     * @param ?Manager        $cacheManager    Cache manager (optional)
+     * @param PickupLocations $pickupLocations Pickup location rules
+     */
+    public function __construct(
+        Loader $loader,
+        ?Manager $cacheManager,
+        protected PickupLocations $pickupLocations
+    ) {
+        parent::__construct($loader, $cacheManager);
+    }
+
     /******************************
      * OVERRIDDEN FUNCTIONS
      ******************************/
@@ -63,17 +81,18 @@ class Symphony extends \VuFind\ILS\Driver\Symphony
     /**
      * Apply Free Library hold eligibility rules to Symphony items.
      *
-     * @param object|array $callInfos Symphony call information
-     * @param int          $titleID   Bibliographic record ID
+     * @param object|array $callInfos   Symphony call information
+     * @param int          $titleID     Bibliographic record ID
      * @param bool         $is_holdable Symphony title-level holdability
-     * @param int|null     $bound_in  Parent title ID
+     * @param int|null     $bound_in    Parent title ID
      *
      * @return array
      */
-    protected function parseCallInfo( $callInfos, $titleID, $is_holdable = false, $bound_in = null) {
+    protected function parseCallInfo($callInfos, $titleID, $is_holdable = false, $bound_in = null)
+    {
 
         // Preserve standard VuFind Symphony processing.
-        $items = parent::parseCallInfo( $callInfos, $titleID, $is_holdable, $bound_in);
+        $items = parent::parseCallInfo($callInfos, $titleID, $is_holdable, $bound_in);
 
         $excludedTypes = $this->config['NonHoldableMaterialTypes']['ItemTypeIDs'] ?? [];
         $excludedLocations = $this->config['NonHoldableLocations']['LocationIDs'] ?? [];
@@ -82,7 +101,6 @@ class Symphony extends \VuFind\ILS\Driver\Symphony
         $rawItems = [];
 
         foreach ((array) (is_array($callInfos) ? $callInfos : [$callInfos]) as $callInfo) {
-
             if (!isset($callInfo->ItemInfo)) {
                 continue;
             }
@@ -98,7 +116,6 @@ class Symphony extends \VuFind\ILS\Driver\Symphony
 
         // Apply eligibility rules to the parsed holdings.
         foreach ($items as &$item) {
-
             $itemID = (string) ($item['item_id'] ?? '');
 
             if (!isset($rawItems[$itemID])) {
@@ -388,6 +405,68 @@ class Symphony extends \VuFind\ILS\Driver\Symphony
         }
     }
 
+    /**
+     * Get Pick Up Locations.
+     *
+     * Returns the core driver's list of libraries with any location
+     * excluded by Free Library pickup rules removed, sorted alphabetically
+     * by display name.
+     *
+     * @param array $patron      Patron information returned by the patronLogin
+     * method.
+     * @param array $holdDetails Optional array, only passed in when getting a
+     * list in the context of placing or editing a hold.
+     *
+     * @return array An array of associative arrays with locationID and
+     * locationDisplay keys
+     */
+    public function getPickUpLocations($patron = false, $holdDetails = null)
+    {
+        $libraries = array_values(
+            array_filter(
+                parent::getPickUpLocations($patron, $holdDetails),
+                fn ($library) => $this->pickupLocations->isAllowed(
+                    (string)$library['locationID']
+                )
+            )
+        );
+        usort(
+            $libraries,
+            fn ($a, $b) => strcasecmp(
+                (string)$a['locationDisplay'],
+                (string)$b['locationDisplay']
+            )
+        );
+        return $libraries;
+    }
+
+    /**
+     * Get Default Pick Up Location.
+     *
+     * Applies the core driver's logic, but falls back to the first allowed
+     * (alphabetically first) pickup location when the patron's home library
+     * or the configured default is closed to hold pickup.
+     *
+     * @param array $patron      Patron information returned by the patronLogin
+     * method.
+     * @param array $holdDetails Optional array, only passed in when getting a
+     * list in the context of placing a hold.
+     *
+     * @return string The default pickup location for the patron.
+     */
+    public function getDefaultPickUpLocation($patron = false, $holdDetails = null)
+    {
+        $default = parent::getDefaultPickUpLocation($patron, $holdDetails);
+        if (
+            !is_string($default)
+            || $this->pickupLocations->isAllowed($default)
+        ) {
+            return $default;
+        }
+        $allowed = $this->getPickUpLocations();
+        return $allowed[0]['locationID'] ?? $default;
+    }
+
     /******************************
      * FREE LIBRARY FUNCTIONS
      ******************************/
@@ -430,7 +509,6 @@ class Symphony extends \VuFind\ILS\Driver\Symphony
 
             // Preserve the original expiration behavior.
             if ($expiration !== null && $expiration !== '') {
-
                 $expires = new \DateTimeImmutable($expiration);
 
                 if (time() >= $expires->getTimestamp()) {
@@ -441,7 +519,6 @@ class Symphony extends \VuFind\ILS\Driver\Symphony
             return [
                 'barcode' => (string) $result->patronInfo->userID,
             ];
-
         } catch (\Exception $e) {
             return null;
         }
