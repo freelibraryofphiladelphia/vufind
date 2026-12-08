@@ -76,3 +76,11 @@ See our [developers handbook](https://vufind.org/wiki/development) for more info
 - Copy the following configuration files there:
   - config.ini
   - Symphony.ini
+
+## Copy FontAwesome Icon Files to theme
+
+- Copy `.npmrc` file from [Local Development Config](https://freelibraryphilly.sharepoint.com/:f:/r/sites/digital/Shared%20Documents/Developers/Local%20Development/Config%20%26%20Software/VuFind%20v11?d=w0bfc2eb6f2c349e5953d83b31a2deabd&csf=1&web=1&e=vHroFO) to the root of the project
+  - **Note:** You will need to grab the actual FontAwesome Pro key from LastPass
+- npm ci
+- npm run copyUpdatedDeps
+- npm run build:css

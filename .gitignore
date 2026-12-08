@@ -5,6 +5,7 @@
 # Vim temporary files
 .*.sw[po]
 
+.npmrc
 .php_cs_cache
 .phpmd.result-cache.php
 .phpstan_cache
@@ -34,3 +35,5 @@ local/DirLocations.ini
 local/config/vufind.bak
 local/config/vufind/*
 !local/config/vufind/README.txt
+# Font Awesome Pro assets generated for flpbeta
+/themes/flpbeta/css/vendor/font-awesome/webfonts/
