@@ -233,6 +233,40 @@ class PickupLocationsTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
+     * Test that a configured API without a downloader honors failClosed.
+     *
+     * @return void
+     */
+    public function testConfiguredApiWithoutDownloaderFailsClosed()
+    {
+        $service = $this->getService(
+            $this->getConfig([
+                'apiUrl' => 'http://example/api',
+                'failClosed' => 'true',
+            ])
+        );
+        $this->assertFalse($service->isAllowed('MAIN'));
+    }
+
+    /**
+     * Test that a configured API without a downloader still fails open to
+     * the static list when failClosed is unset.
+     *
+     * @return void
+     */
+    public function testConfiguredApiWithoutDownloaderFailsOpenByDefault()
+    {
+        $service = $this->getService(
+            $this->getConfig([
+                'apiUrl' => 'http://example/api',
+                'exclude' => ['MATERIALS'],
+            ])
+        );
+        $this->assertTrue($service->isAllowed('MAIN'));
+        $this->assertFalse($service->isAllowed('MATERIALS'));
+    }
+
+    /**
      * Test that a malformed API response is treated as an API failure.
      *
      * @return void
