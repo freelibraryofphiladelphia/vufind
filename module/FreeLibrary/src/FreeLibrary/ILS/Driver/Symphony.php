@@ -452,19 +452,25 @@ class Symphony extends \VuFind\ILS\Driver\Symphony
      * @param array $holdDetails Optional array, only passed in when getting a
      * list in the context of placing a hold.
      *
-     * @return string The default pickup location for the patron.
+     * @return string|bool The default pickup location for the patron, or false
+     * when no pickup location is open (VuFind's "no default" convention).
      */
     public function getDefaultPickUpLocation($patron = false, $holdDetails = null)
     {
+        $allowed = $this->getPickUpLocations($patron, $holdDetails);
+        if (!$allowed) {
+            // Nothing open for pickup: signal "no default" rather than return
+            // a location that violates the pickup rules:
+            return false;
+        }
         $default = parent::getDefaultPickUpLocation($patron, $holdDetails);
         if (
-            !is_string($default)
-            || $this->pickupLocations->isAllowed($default)
+            is_string($default)
+            && $this->pickupLocations->isAllowed($default)
         ) {
             return $default;
         }
-        $allowed = $this->getPickUpLocations();
-        return $allowed[0]['locationID'] ?? $default;
+        return $allowed[0]['locationID'];
     }
 
     /******************************
