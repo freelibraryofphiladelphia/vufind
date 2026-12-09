@@ -101,7 +101,8 @@ class PickupLocations
      *
      * @param ConfigManagerInterface $configLoader Config file loader
      * @param ?CachingDownloader     $downloader   HTTP client for the
-     * pickup location whitelist API (null = API support disabled)
+     * pickup location whitelist API (null = whitelist cannot be fetched;
+     * when apiUrl is set, failClosed decides whether locations block)
      */
     public function __construct(
         protected ConfigManagerInterface $configLoader,
@@ -114,10 +115,11 @@ class PickupLocations
      *
      * Combines the static exclusion list with the dynamic API whitelist
      * of active hold pickup branches (when configured); static exclusions
-     * always win. When the configured API is unreachable, filtering fails
-     * open to the static list unless FreeLibrary.ini sets failClosed =
-     * true. Matching is case-insensitive (SymWS policy IDs are uppercase,
-     * but configuration entries and API payloads may not be).
+      * always win. When the configured API is unavailable or unreachable,
+      * filtering fails open to the static list unless FreeLibrary.ini sets
+      * failClosed = true. Matching is case-insensitive (SymWS policy IDs
+      * are uppercase, but configuration entries and API payloads may not
+      * be).
      *
      * @param string $locationID Symphony library policy ID
      *
@@ -181,10 +183,11 @@ class PickupLocations
      * The whitelist is fetched from the URL configured in FreeLibrary.ini
      * ([PickupLocations] apiUrl) and cached through the caching downloader
      * (see [Cache_PickupLocations] for options). Returns null when the
-     * whitelist is not configured or the API cannot be reached and the
-     * failClosed option is unset (fail open); returns an empty array
-     * (blocking all pickup locations) when the configured API is
-     * unreachable and FreeLibrary.ini sets failClosed = true.
+     * whitelist is not configured, or when it cannot be consulted (no
+     * downloader available or API unreachable) while the failClosed option
+     * is unset (fail open); returns an empty array (blocking all pickup
+     * locations) when it cannot be consulted and FreeLibrary.ini sets
+     * failClosed = true.
      *
      * @return ?array Array of uppercase Symphony library policy IDs
      */
@@ -195,7 +198,14 @@ class PickupLocations
             $this->apiPickupWhitelist = null;
             try {
                 $apiUrl = (string)$this->getPickupSection()?->get('apiUrl');
-                if ('' !== $apiUrl && null !== $this->downloader) {
+                if ('' !== $apiUrl) {
+                    if (null === $this->downloader) {
+                        // A whitelist that cannot be consulted counts as an
+                        // API failure for failClosed purposes:
+                        throw new \RuntimeException(
+                            'Pickup whitelist API configured without downloader'
+                        );
+                    }
                     $this->downloader->setUpCache(
                         'PickupLocations',
                         'PickupLocations',
