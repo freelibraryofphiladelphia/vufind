@@ -46,6 +46,24 @@ use VuFind\Http\CachingDownloader;
 class SymphonyTest extends \PHPUnit\Framework\TestCase
 {
     /**
+     * Branch IDs closed to pickup in the fixture configuration.
+     */
+    private const EXCLUDED_LIBRARIES = ['MATERIALS', 'BLIND'];
+
+    /**
+     * Canned LIBR policy list (branch ID => display name) standing in for
+     * what SymWS would return.
+     */
+    private const POLICY_LIBRARIES = [
+        'QUEEN' => 'Queen Memorial',
+        'ANDORRA' => 'Andorra Branch',
+        'CENTRAL' => 'Central Library',
+        'COBBS' => 'Blanche A. Nixon/Cobbs Creek',
+        'MATERIALS' => 'Materials Management',
+        'BLIND' => 'Library for the Blind',
+    ];
+
+    /**
      * Fixture driver under test.
      *
      * @var SymphonyFixture
@@ -60,7 +78,7 @@ class SymphonyTest extends \PHPUnit\Framework\TestCase
     public function setUp(): void
     {
         $this->driver = $this->getDriver(
-            $this->getService(['exclude' => ['MATERIALS', 'BLIND']])
+            $this->getService(['exclude' => self::EXCLUDED_LIBRARIES])
         );
     }
 
@@ -107,16 +125,7 @@ class SymphonyTest extends \PHPUnit\Framework\TestCase
         $driver = new SymphonyFixture($recordLoader, null, $service);
         $driver->setConfig([]);
         $driver->init();
-        $driver->policyLists = [
-            'LIBR' => [
-                'QUEEN' => 'Queen Memorial',
-                'ANDORRA' => 'Andorra Branch',
-                'CENTRAL' => 'Central Library',
-                'COBBS' => 'Blanche A. Nixon/Cobbs Creek',
-                'MATERIALS' => 'Materials Management',
-                'BLIND' => 'Library for the Blind',
-            ],
-        ];
+        $driver->policyLists = ['LIBR' => self::POLICY_LIBRARIES];
         return $driver;
     }
 
@@ -188,7 +197,7 @@ class SymphonyTest extends \PHPUnit\Framework\TestCase
         $driver = $this->getDriver(
             $this->getService(
                 [
-                    'exclude' => ['MATERIALS', 'BLIND'],
+                    'exclude' => self::EXCLUDED_LIBRARIES,
                     'apiUrl' => 'http://example/api',
                 ],
                 $downloader
@@ -236,5 +245,23 @@ class SymphonyTest extends \PHPUnit\Framework\TestCase
             ['Holds' => ['defaultPickUpLocation' => 'BLIND']]
         );
         $this->assertSame('ANDORRA', $this->driver->getDefaultPickUpLocation());
+    }
+
+    /**
+     * Test that no pickup location being allowed yields false rather than a
+     * location that violates the pickup rules.
+     *
+     * @return void
+     */
+    public function testGetDefaultPickUpLocationReturnsFalseWhenNothingAllowed()
+    {
+        $driver = $this->getDriver(
+            $this->getService([
+                'exclude' => array_keys(self::POLICY_LIBRARIES),
+            ])
+        );
+        $this->assertFalse(
+            $driver->getDefaultPickUpLocation(['library' => 'MATERIALS'])
+        );
     }
 }
