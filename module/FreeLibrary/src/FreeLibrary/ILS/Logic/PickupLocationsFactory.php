@@ -32,6 +32,9 @@ namespace FreeLibrary\ILS\Logic;
 use Laminas\ServiceManager\Factory\FactoryInterface;
 use Psr\Container\ContainerInterface;
 
+use function array_values;
+use function filter_var;
+
 /**
  * Factory for the Free Library pickup locations service.
  *
@@ -63,8 +66,13 @@ class PickupLocationsFactory implements FactoryInterface
         if (!empty($options)) {
             throw new \Exception('Unexpected options passed to factory.');
         }
+        $config = $container->get(\VuFind\Config\ConfigManagerInterface::class)
+            ->getConfigArray('FreeLibrary');
+        $pickup = $config['PickupLocations'] ?? [];
         return new $requestedName(
-            $container->get(\VuFind\Config\ConfigManagerInterface::class),
+            array_values((array)($pickup['exclude'] ?? [])),
+            (string)($pickup['apiUrl'] ?? ''),
+            filter_var($pickup['failClosed'] ?? false, FILTER_VALIDATE_BOOLEAN),
             $container->get(\VuFind\Http\CachingDownloader::class)
         );
     }
