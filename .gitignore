@@ -35,5 +35,3 @@ local/DirLocations.ini
 local/config/vufind.bak
 local/config/vufind/*
 !local/config/vufind/README.txt
-# Font Awesome Pro assets generated for flpbeta
-/themes/flpbeta/css/vendor/font-awesome/webfonts/
