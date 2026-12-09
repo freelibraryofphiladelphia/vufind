@@ -30,8 +30,6 @@
 namespace FreeLibraryTest\ILS\Driver;
 
 use FreeLibrary\ILS\Logic\PickupLocations;
-use VuFind\Config\Config;
-use VuFind\Config\ConfigManagerInterface;
 use VuFind\Http\CachingDownloader;
 
 /**
@@ -94,22 +92,13 @@ class SymphonyTest extends \PHPUnit\Framework\TestCase
         array $pickup,
         ?CachingDownloader $downloader = null
     ): PickupLocations {
-        $loader = $this->createMock(ConfigManagerInterface::class);
-        $loader->method('getConfigObject')
-            ->willReturn($this->createConfigStub($pickup));
-        return new PickupLocations($loader, $downloader);
-    }
-
-    /**
-     * Build a config object stub for the requested file.
-     *
-     * @param array $pickup [PickupLocations] section contents
-     *
-     * @return Config
-     */
-    protected function createConfigStub(array $pickup): Config
-    {
-        return new Config(['PickupLocations' => $pickup]);
+        // Unpack the way PickupLocationsFactory does from FreeLibrary.ini:
+        return new PickupLocations(
+            array_values((array)($pickup['exclude'] ?? [])),
+            (string)($pickup['apiUrl'] ?? ''),
+            filter_var($pickup['failClosed'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            $downloader
+        );
     }
 
     /**

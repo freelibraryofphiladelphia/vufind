@@ -30,8 +30,6 @@
 namespace FreeLibraryTest\ILS\Logic;
 
 use FreeLibrary\ILS\Logic\PickupLocations;
-use VuFind\Config\Config;
-use VuFind\Config\ConfigManagerInterface;
 use VuFind\Http\CachingDownloader;
 
 /**
@@ -46,47 +44,29 @@ use VuFind\Http\CachingDownloader;
 class PickupLocationsTest extends \PHPUnit\Framework\TestCase
 {
     /**
-     * Build a service with a mocked config loader.
+     * Build a pickup locations service from constructor arguments (the
+     * same shape PickupLocationsFactory unpacks from FreeLibrary.ini).
      *
-     * @param ?Config            $pickupConfig FreeLibrary.ini contents
-     *                                         (null = file missing)
-     * @param ?CachingDownloader $downloader   HTTP client mock
+     * @param array              $excluded   Excluded pickup location IDs
+     * @param string             $apiUrl     Whitelist API URL ('' = none)
+     * @param bool               $failClosed Whether unavailable APIs block
+     * @param ?CachingDownloader $downloader HTTP client mock
      *
      * @return PickupLocations
      */
     protected function getService(
-        ?Config $pickupConfig = null,
+        array $excluded = [],
+        string $apiUrl = '',
+        bool $failClosed = false,
         ?CachingDownloader $downloader = null
     ): PickupLocations {
-        $loader = $this->createMock(ConfigManagerInterface::class);
-        if (null === $pickupConfig) {
-            $loader->method('getConfigObject')
-                ->willThrowException(new \VuFind\Exception\ConfigException('not found'));
-        } else {
-            $loader->method('getConfigObject')
-                ->with('FreeLibrary.ini')
-                ->willReturn($pickupConfig);
-        }
-        return new PickupLocations($loader, $downloader);
-    }
-
-    /**
-     * Build a [PickupLocations]-style configuration.
-     *
-     * @param array $pickup Contents of the [PickupLocations] section
-     *
-     * @return Config
-     */
-    protected function getConfig(array $pickup = []): Config
-    {
-        return new Config(['PickupLocations' => $pickup]);
+        return new PickupLocations($excluded, $apiUrl, $failClosed, $downloader);
     }
 
     /**
      * Build a downloader mock returning an active-branch whitelist.
      *
-     * @param mixed $data Value for the "data" property (or throws when
-     * an \Exception is passed through $throw)
+     * @param mixed $data Value for the "data" property of the response
      *
      * @return CachingDownloader
      */
@@ -99,26 +79,16 @@ class PickupLocationsTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * Test that a missing configuration file allows every location.
+     * Test that an unconfigured service (what a missing FreeLibrary.ini
+     * yields through the factory) allows every location.
      *
      * @return void
      */
-    public function testAllowsEverythingWhenConfigMissing()
+    public function testAllowsEverythingWhenUnconfigured()
     {
         $service = $this->getService();
         $this->assertTrue($service->isAllowed('MAIN'));
         $this->assertTrue($service->isAllowed('MATERIALS'));
-    }
-
-    /**
-     * Test that an empty configuration allows every location.
-     *
-     * @return void
-     */
-    public function testAllowsEverythingWithEmptyConfig()
-    {
-        $service = $this->getService($this->getConfig());
-        $this->assertTrue($service->isAllowed('MAIN'));
     }
 
     /**
@@ -128,23 +98,9 @@ class PickupLocationsTest extends \PHPUnit\Framework\TestCase
      */
     public function testStaticExclusionsAreCaseInsensitive()
     {
-        $service = $this->getService(
-            $this->getConfig(['exclude' => ['MATERIALS', 'BlIND']])
-        );
+        $service = $this->getService(['MATERIALS', 'BlIND']);
         $this->assertFalse($service->isAllowed('materials'));
         $this->assertFalse($service->isAllowed('BLIND'));
-        $this->assertTrue($service->isAllowed('MAIN'));
-    }
-
-    /**
-     * Test that a scalar exclude entry is treated as a single-item list.
-     *
-     * @return void
-     */
-    public function testScalarExcludeIsTreatedAsList()
-    {
-        $service = $this->getService($this->getConfig(['exclude' => 'MATERIALS']));
-        $this->assertFalse($service->isAllowed('MATERIALS'));
         $this->assertTrue($service->isAllowed('MAIN'));
     }
 
@@ -158,16 +114,13 @@ class PickupLocationsTest extends \PHPUnit\Framework\TestCase
     {
         $downloader = $this->createMock(CachingDownloader::class);
         $downloader->expects($this->once())->method('setUpCache')
-            ->with('PickupLocations', 'PickupLocations', 'FreeLibrary.ini');
+            ->with('PickupLocations', 'PickupLocations', 'FreeLibrary');
         $downloader->expects($this->once())->method('downloadJson')
             ->with('http://example/api')
             ->willReturn(
                 (object)['data' => [['sirsi_id' => 'main'], ['sirsi_id' => 'QUEEN']]]
             );
-        $service = $this->getService(
-            $this->getConfig(['apiUrl' => 'http://example/api']),
-            $downloader
-        );
+        $service = $this->getService([], 'http://example/api', false, $downloader);
         $this->assertTrue($service->isAllowed('MAIN'));
         $this->assertTrue($service->isAllowed('queen'));
         $this->assertFalse($service->isAllowed('ANDORRA'));
@@ -181,10 +134,9 @@ class PickupLocationsTest extends \PHPUnit\Framework\TestCase
     public function testStaticExcludeBeatsApiWhitelist()
     {
         $service = $this->getService(
-            $this->getConfig([
-                'exclude' => ['MATERIALS'],
-                'apiUrl' => 'http://example/api',
-            ]),
+            ['MATERIALS'],
+            'http://example/api',
+            false,
             $this->getWhitelistDownloader([['sirsi_id' => 'MATERIALS']])
         );
         $this->assertFalse($service->isAllowed('MATERIALS'));
@@ -202,10 +154,9 @@ class PickupLocationsTest extends \PHPUnit\Framework\TestCase
         $downloader->method('downloadJson')
             ->willThrowException(new \Exception('connection refused'));
         $service = $this->getService(
-            $this->getConfig([
-                'exclude' => ['MATERIALS'],
-                'apiUrl' => 'http://example/api',
-            ]),
+            ['MATERIALS'],
+            'http://example/api',
+            false,
             $downloader
         );
         $this->assertTrue($service->isAllowed('ANDORRA'));
@@ -223,10 +174,9 @@ class PickupLocationsTest extends \PHPUnit\Framework\TestCase
         $downloader->method('downloadJson')
             ->willThrowException(new \Exception('connection refused'));
         $service = $this->getService(
-            $this->getConfig([
-                'apiUrl' => 'http://example/api',
-                'failClosed' => 'true',
-            ]),
+            [],
+            'http://example/api',
+            true,
             $downloader
         );
         $this->assertFalse($service->isAllowed('MAIN'));
@@ -239,12 +189,7 @@ class PickupLocationsTest extends \PHPUnit\Framework\TestCase
      */
     public function testConfiguredApiWithoutDownloaderFailsClosed()
     {
-        $service = $this->getService(
-            $this->getConfig([
-                'apiUrl' => 'http://example/api',
-                'failClosed' => 'true',
-            ])
-        );
+        $service = $this->getService([], 'http://example/api', true);
         $this->assertFalse($service->isAllowed('MAIN'));
     }
 
@@ -256,12 +201,7 @@ class PickupLocationsTest extends \PHPUnit\Framework\TestCase
      */
     public function testConfiguredApiWithoutDownloaderFailsOpenByDefault()
     {
-        $service = $this->getService(
-            $this->getConfig([
-                'apiUrl' => 'http://example/api',
-                'exclude' => ['MATERIALS'],
-            ])
-        );
+        $service = $this->getService(['MATERIALS'], 'http://example/api');
         $this->assertTrue($service->isAllowed('MAIN'));
         $this->assertFalse($service->isAllowed('MATERIALS'));
     }
@@ -276,23 +216,14 @@ class PickupLocationsTest extends \PHPUnit\Framework\TestCase
         // Missing data:
         $downloader = $this->createMock(CachingDownloader::class);
         $downloader->method('downloadJson')->willReturn((object)['oops' => true]);
-        $service = $this->getService(
-            $this->getConfig(['apiUrl' => 'http://example/api']),
-            $downloader
-        );
+        $service = $this->getService([], 'http://example/api', false, $downloader);
         $this->assertTrue($service->isAllowed('MAIN'));
 
         // Entry without a sirsi_id:
         $downloader = $this->createMock(CachingDownloader::class);
         $downloader->method('downloadJson')
             ->willReturn((object)['data' => [['name' => 'No ID']]]);
-        $service = $this->getService(
-            $this->getConfig([
-                'apiUrl' => 'http://example/api',
-                'failClosed' => 'true',
-            ]),
-            $downloader
-        );
+        $service = $this->getService([], 'http://example/api', true, $downloader);
         $this->assertFalse($service->isAllowed('MAIN'));
     }
 
@@ -305,7 +236,7 @@ class PickupLocationsTest extends \PHPUnit\Framework\TestCase
     {
         $downloader = $this->createMock(CachingDownloader::class);
         $downloader->expects($this->never())->method('downloadJson');
-        $service = $this->getService($this->getConfig(), $downloader);
+        $service = $this->getService([], '', false, $downloader);
         $this->assertTrue($service->isAllowed('MAIN'));
     }
 }
