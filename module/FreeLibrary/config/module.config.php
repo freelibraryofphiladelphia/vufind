@@ -28,10 +28,13 @@ $config = [
     'controllers' => [
         'factories' => [
             \FreeLibrary\Controller\AuthController::class => \VuFind\Controller\AbstractBaseFactory::class,
+            \FreeLibrary\Controller\FeedbackController::class => \VuFind\Controller\AbstractBaseFactory::class,
         ],
         'aliases' => [
             'Auth' => \FreeLibrary\Controller\AuthController::class,
             'auth' => \FreeLibrary\Controller\AuthController::class,
+            'Feedback' => \FreeLibrary\Controller\FeedbackController::class,
+            'feedback' => \FreeLibrary\Controller\FeedbackController::class,
         ],
     ],
     'router' => [
