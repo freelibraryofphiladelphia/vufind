@@ -35,7 +35,8 @@
     "autoload-dev": {
         "psr-4": {
             "VuFindTest\\": ["module/VuFind/src/VuFindTest", "module/VuFind/tests/unit-tests/src/VuFindTest",
-            "module/VuFindConsole/tests/unit-tests/src/VuFindTest"]
+            "module/VuFindConsole/tests/unit-tests/src/VuFindTest"],
+            "FreeLibraryTest\\": ["module/FreeLibrary/tests/unit-tests/src/FreeLibraryTest"]
         }
     },
     "provide": {
