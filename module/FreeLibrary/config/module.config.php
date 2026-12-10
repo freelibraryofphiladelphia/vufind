@@ -16,7 +16,7 @@ $config = [
             ],
             'ils_driver' => [
                 'factories' => [
-                    \FreeLibrary\ILS\Driver\Symphony::class => \VuFind\ILS\Driver\SymphonyFactory::class,
+                    \FreeLibrary\ILS\Driver\Symphony::class => \FreeLibrary\ILS\Driver\SymphonyFactory::class,
                 ],
                 'aliases' => [
                     'symphony' => \FreeLibrary\ILS\Driver\Symphony::class,
@@ -62,6 +62,11 @@ $config = [
                     ],
                 ],
             ],
+        ],
+    ],
+    'service_manager' => [
+        'factories' => [
+            \FreeLibrary\ILS\Logic\PickupLocations::class => \FreeLibrary\ILS\Logic\PickupLocationsFactory::class,
         ],
     ],
     'view_helpers' => [
