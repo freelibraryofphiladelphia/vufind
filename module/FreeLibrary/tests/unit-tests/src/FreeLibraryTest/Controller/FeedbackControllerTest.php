@@ -47,20 +47,38 @@ use VuFindTest\Container\MockContainer;
 class FeedbackControllerTest extends \PHPUnit\Framework\TestCase
 {
     /**
-     * Build a controller wired to a configuration array.
+     * Build a container serving the given FreeLibrary.ini configuration.
      *
-     * @param array $config Configuration to expose through the config manager
+     * The mock is argument-aware: only getConfigArray('FreeLibrary') returns
+     * $freeLibrary, so a regression to another ini name will not satisfy the
+     * redirect assertion.
      *
-     * @return FeedbackController
+     * @param array $freeLibrary Parsed FreeLibrary.ini sections
+     *
+     * @return MockContainer
      */
-    protected function getController(array $config): FeedbackController
+    protected function createContainer(array $freeLibrary): MockContainer
     {
         $container = new MockContainer($this);
         $configManager = $this->createMock(ConfigManagerInterface::class);
-        $configManager->method('getConfigArray')->willReturn($config);
+        $configManager->method('getConfigArray')
+            ->willReturnCallback(
+                fn (string $name = 'config') => $name === 'FreeLibrary' ? $freeLibrary : []
+            );
         $container->set(ConfigManagerInterface::class, $configManager);
+        return $container;
+    }
 
-        $controller = new FeedbackController($container);
+    /**
+     * Build a controller wired to a FreeLibrary.ini configuration array.
+     *
+     * @param array $freeLibrary Parsed FreeLibrary.ini sections
+     *
+     * @return FeedbackController
+     */
+    protected function getController(array $freeLibrary): FeedbackController
+    {
+        $controller = new FeedbackController($this->createContainer($freeLibrary));
         $event = new MvcEvent();
         $event->setResponse(new HttpResponse());
         $controller->setEvent($event);
@@ -69,7 +87,7 @@ class FeedbackControllerTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * A configured contact_url makes the main page redirect there with a 302.
+     * A contact_url in FreeLibrary.ini makes the main page redirect there (302).
      *
      * @return void
      */
@@ -90,15 +108,15 @@ class FeedbackControllerTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * With no contact_url configured, homeAction falls through to the core
-     * controller's normal feedback-form rendering.
+     * With no contact_url in FreeLibrary.ini, homeAction falls through to the
+     * core controller's normal feedback-form rendering.
      *
      * @return void
      */
     public function testHomeActionFallsBackWhenContactUrlMissing(): void
     {
         $controller = $this->getMockBuilder(FeedbackController::class)
-            ->setConstructorArgs([$this->getMockContainer([])])
+            ->setConstructorArgs([$this->createContainer([])])
             ->onlyMethods(['forwardTo'])
             ->getMock();
         $controller->expects($this->once())
@@ -107,21 +125,5 @@ class FeedbackControllerTest extends \PHPUnit\Framework\TestCase
             ->willReturn('core-feedback-form');
 
         $this->assertSame('core-feedback-form', $controller->homeAction());
-    }
-
-    /**
-     * Build a container exposing the given configuration.
-     *
-     * @param array $config Configuration array
-     *
-     * @return MockContainer
-     */
-    protected function getMockContainer(array $config): MockContainer
-    {
-        $container = new MockContainer($this);
-        $configManager = $this->createMock(ConfigManagerInterface::class);
-        $configManager->method('getConfigArray')->willReturn($config);
-        $container->set(ConfigManagerInterface::class, $configManager);
-        return $container;
     }
 }

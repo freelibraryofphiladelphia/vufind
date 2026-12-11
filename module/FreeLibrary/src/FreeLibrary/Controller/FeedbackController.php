@@ -42,13 +42,13 @@ class FeedbackController extends \VuFind\Controller\FeedbackController
     }
 
     /**
-     * Resolve the external contact URL from configuration.
+     * Resolve the external contact URL from the module's FreeLibrary.ini.
      *
      * @return string
      */
     protected function getContactUrl(): string
     {
-        $config = $this->getConfigArray();
+        $config = $this->getConfigArray('FreeLibrary');
         return (string)($config['Feedback']['contact_url'] ?? '');
     }
 }
