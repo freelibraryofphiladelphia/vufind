@@ -237,6 +237,21 @@ class SymphonyTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
+     * Test that an allowed patron library missing from the available pickup
+     * list falls back to a selectable location rather than preselecting a
+     * branch the dropdown cannot show.
+     *
+     * @return void
+     */
+    public function testGetDefaultPickUpLocationFallsBackWhenNotAvailable()
+    {
+        $this->assertSame(
+            'ANDORRA',
+            $this->driver->getDefaultPickUpLocation(['library' => 'WELSHROAD'])
+        );
+    }
+
+    /**
      * Test that no pickup location being allowed yields false rather than a
      * location that violates the pickup rules.
      *

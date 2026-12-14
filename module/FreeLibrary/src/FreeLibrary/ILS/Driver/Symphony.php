@@ -445,7 +445,8 @@ class Symphony extends \VuFind\ILS\Driver\Symphony
      *
      * Applies the core driver's logic, but falls back to the first allowed
      * (alphabetically first) pickup location when the patron's home library
-     * or the configured default is closed to hold pickup.
+     * or the configured default is closed to hold pickup or missing from
+     * the available list.
      *
      * @param array $patron      Patron information returned by the patronLogin
      * method.
@@ -466,7 +467,11 @@ class Symphony extends \VuFind\ILS\Driver\Symphony
         $default = parent::getDefaultPickUpLocation($patron, $holdDetails);
         if (
             is_string($default)
-            && $this->pickupLocations->isAllowed($default)
+            && in_array(
+                $default,
+                array_column($allowed, 'locationID'),
+                true
+            )
         ) {
             return $default;
         }
