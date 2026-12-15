@@ -1069,7 +1069,14 @@ class OverdriveConnector implements
     public function getMetadata($overDriveIds = [])
     {
         $metadata = [];
-        if (!$overDriveIds || count($overDriveIds) < 1) {
+
+        // Remove empty or invalid identifiers.
+        $overDriveIds = array_values(array_filter(
+            $overDriveIds,
+            static fn($id) => is_string($id) && trim($id) !== ''
+        ));
+
+        if (count($overDriveIds) < 1) {
             $this->logWarning('OverDriveConnector - getMetadata: no overdrive content IDs were passed in.');
             return [];
         }
@@ -1301,7 +1308,7 @@ class OverdriveConnector implements
                             // check for hold suspension
                             $result->data[$key]->holdSuspension = $hold->holdSuspension ?? false;
                             // check if ready for checkout
-                            foreach (array_keys($hold->actions) as $action) {
+                            foreach (array_keys((array) ($hold->actions ?? [])) as $action) {
                                 if ($action == 'checkout') {
                                     $result->data[$key]->holdReadyForCheckout = true;
                                     // format the expires date.

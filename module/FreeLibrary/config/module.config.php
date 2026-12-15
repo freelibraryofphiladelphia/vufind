@@ -23,6 +23,16 @@ $config = [
                     \VuFind\ILS\Driver\Symphony::class => \FreeLibrary\ILS\Driver\Symphony::class,
                 ],
             ],
+            'recorddriver' => [
+                'factories' => [
+                    \FreeLibrary\RecordDriver\SolrOverdrive::class => \VuFind\RecordDriver\SolrOverdriveFactory::class,
+                ],
+                'aliases' => [
+                    'solroverdrive' =>
+                        \FreeLibrary\RecordDriver\SolrOverdrive::class,
+                    \VuFind\RecordDriver\SolrOverdrive::class => \FreeLibrary\RecordDriver\SolrOverdrive::class,
+                ],
+            ],
         ],
     ],
     'controllers' => [
