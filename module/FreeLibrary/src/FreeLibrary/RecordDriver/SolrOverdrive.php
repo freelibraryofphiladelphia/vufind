@@ -11,12 +11,6 @@ class SolrOverdrive extends \VuFind\RecordDriver\SolrOverdrive
      */
     public function getOverdriveID()
     {
-
-        $this->logWarning(
-            'FreeLibrary CUSTOM SolrOverdrive ACTIVE: ' .
-            $this->getUniqueID()
-        );
-
         // First, use VuFind's existing extraction.
         $id = parent::getOverdriveID();
 
@@ -34,12 +28,6 @@ class SolrOverdrive extends \VuFind\RecordDriver\SolrOverdrive
         // Fallback for MARC records containing OverDrive URLs.
         if ($this->getIsMarc()) {
             $urls = $this->getFieldArray('856', ['u']);
-
-            $this->logWarning(
-                'FreeLibrary 856 URLs for record ' .
-                $this->getUniqueID() . ': ' .
-                json_encode($urls)
-            );
 
             foreach ($urls as $url) {
                 $parts = parse_url($url);
@@ -65,13 +53,6 @@ class SolrOverdrive extends \VuFind\RecordDriver\SolrOverdrive
                         $candidate
                     )
                 ) {
-
-                    $this->logWarning(
-                        'FreeLibrary OverDrive fallback: record ' .
-                        $this->getUniqueID() .
-                        ' extracted ID ' . strtolower($candidate)
-                    );
-
                     return strtolower($candidate);
                 }
             }
