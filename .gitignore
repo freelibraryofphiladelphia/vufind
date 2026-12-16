@@ -5,6 +5,7 @@
 # Vim temporary files
 .*.sw[po]
 
+.npmrc
 .php_cs_cache
 .phpmd.result-cache.php
 .phpstan_cache
@@ -21,7 +22,9 @@ ChangeLog
 /TAGS
 composer.phar
 env.bat
+env.bat.bak.*
 env.sh
+env.sh.bak.*
 import/solrmarc.log*
 lessphp_*.list
 module/VuFind/tests/.phpunit*

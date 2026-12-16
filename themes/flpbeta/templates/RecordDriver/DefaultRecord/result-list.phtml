@@ -202,11 +202,25 @@
       </a>
 
       <?php $holdingTitleHold = $this->driver->tryMethod('getRealTimeTitleHold'); ?>
+
       <?php if (!empty($holdingTitleHold)): ?>
-        <a class="btn btn-info text-center my-2 placehold hidden-print" data-lightbox title="<?=$this->transEscAttr('request_place_text')?>" href="<?=$this->escapeHtmlAttr($this->recordLinker()->getRequestUrl($holdingTitleHold))?>">
-          <?=$this->icon('place-hold', 'icon-link__icon') ?>
-          <span><?=$this->transEsc('title_hold_place')?></span>
+        <a
+          class="btn btn-info text-center my-2 placehold hidden hidden-print"
+          data-flp-hold-button
+          data-lightbox
+          data-record-id="<?= $this->escapeHtmlAttr($this->driver->getUniqueId()) ?>"
+          title="<?= $this->transEscAttr('request_place_text') ?>"
+          href="<?= $this->escapeHtmlAttr($this->recordLinker()->getRequestUrl($holdingTitleHold)) ?>"
+        >
+          <?= $this->icon('place-hold', 'icon-link__icon') ?>
+          <span><?= $this->transEsc('title_hold_place') ?></span>
         </a>
+      <?php endif; ?>
+
+      <?php if (!$this->holdHelper()->isOverDrive($this->driver)): ?>
+        <div class="hidden my-2" data-flp-library-use>
+          <?=$this->transEsc('In-Library Use Only')?>
+        </div>
       <?php endif; ?>
 
       <?php if ($this->userlist()->getMode() !== 'disabled'): ?>
