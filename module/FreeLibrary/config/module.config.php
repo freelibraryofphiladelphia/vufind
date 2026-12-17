@@ -16,7 +16,7 @@ $config = [
             ],
             'content_covers' => [
                 'factories' => [
-                    \FreeLibrary\Content\Covers\FreeLibraryMedia::class => \Laminas\ServiceManager\Factory\InvokableFactory::class,
+                    \FreeLibrary\Content\Covers\FreeLibraryMedia::class => \FreeLibrary\Content\Covers\FreeLibraryMediaFactory::class,
                 ],
                 'aliases' => [
                     'freelibrarymedia' => \FreeLibrary\Content\Covers\FreeLibraryMedia::class,
