@@ -114,7 +114,12 @@ foreach (['small', 'medium', 'large'] as $size) {
         echo "  Cover removed.\n";
     }
 
-    $availabilityCache->removeItem($cacheKey);
+    if (!$availabilityCache->removeItem($cacheKey)) {
+        throw new RuntimeException(
+            "Unable to invalidate availability cache for $url"
+        );
+    }
+
     echo "  Availability entry invalidated.\n";
 }
 
