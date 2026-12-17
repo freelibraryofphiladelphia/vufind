@@ -52,6 +52,16 @@ if ($webCacheDir === false) {
 $app = require dirname(__DIR__, 3) . '/config/application.php';
 $serviceManager = $app->getServiceManager();
 
+// Load Free Library configuration.
+$configManager = $serviceManager->get(
+    \VuFind\Config\ConfigManagerInterface::class
+);
+
+$config = $configManager->getConfigObject('FreeLibrary');
+
+$mediaBaseUrl = rtrim($config->Media->base_url, '/');
+$catalogImagesPath = trim($config->Media->catalog_images_path, '/');
+
 // Access the same availability cache used by Apache.
 // Avoid VuFind's separate CLI cache directory.
 $cacheFactory = $serviceManager->get(
@@ -81,7 +91,9 @@ foreach (['small', 'medium', 'large'] as $size) {
     );
 
     $url = sprintf(
-        'https://media.freelibrary.org/assets/catalog/items/%s/images/%s.jpg',
+        '%s/%s/%s/images/%s.jpg',
+        $mediaBaseUrl,
+        $catalogImagesPath,
         rawurlencode($recordId),
         $size
     );

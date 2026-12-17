@@ -26,6 +26,20 @@ class FreeLibraryMediaFactory implements FactoryInterface
             \VuFindHttp\HttpService::class
         );
 
-        return new FreeLibraryMedia($cache, $httpService);
+        $configManager = $container->get(
+            \VuFind\Config\ConfigManagerInterface::class
+        );
+
+        $config = $configManager->getConfigObject('FreeLibrary');
+
+        $mediaBaseUrl = rtrim($config->Media->base_url, '/');
+        $catalogImagesPath = trim($config->Media->catalog_images_path, '/');
+
+        return new FreeLibraryMedia(
+            $cache,
+            $httpService,
+            $mediaBaseUrl,
+            $catalogImagesPath
+        );
     }
 }

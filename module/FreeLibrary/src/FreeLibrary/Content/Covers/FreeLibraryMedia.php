@@ -13,7 +13,9 @@ class FreeLibraryMedia extends AbstractCover
 
     public function __construct(
         protected StorageInterface $cache,
-        protected \VuFindHttp\HttpService $httpService
+        protected \VuFindHttp\HttpService $httpService,
+        protected string $mediaBaseUrl,
+        protected string $catalogImagesPath
     ) {
     }
 
@@ -34,7 +36,9 @@ class FreeLibraryMedia extends AbstractCover
         }
 
         $url = sprintf(
-            'https://media.freelibrary.org/assets/catalog/items/%s/images/%s.jpg',
+            '%s/%s/%s/images/%s.jpg',
+            $this->mediaBaseUrl,
+            $this->catalogImagesPath,
             rawurlencode($recordId),
             $size
         );
