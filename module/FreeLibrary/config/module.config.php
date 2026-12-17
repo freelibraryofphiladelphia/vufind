@@ -72,6 +72,14 @@ $config = [
             ],
         ],
     ],
+    'service_manager' => [
+        'factories' => [
+            \FreeLibrary\Cover\Loader::class => \VuFind\Cover\LoaderFactory::class,
+        ],
+        'aliases' => [
+            \VuFind\Cover\Loader::class => \FreeLibrary\Cover\Loader::class,
+        ],
+    ],
     'view_helpers' => [
         'invokables' => [
             'holdHelper' => \FreeLibrary\View\Helper\HoldHelper::class,
