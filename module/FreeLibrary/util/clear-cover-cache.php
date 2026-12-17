@@ -13,23 +13,18 @@ declare(strict_types=1);
 // Parse and validate command-line arguments.
 $args = array_slice($argv, 1);
 
-$dryRun = in_array('--dry-run', $args, true);
+$dryRun = false;
 
-// Remove the optional flag.
-$args = array_values(array_filter(
-    $args,
-    fn ($arg) => $arg !== '--dry-run'
-));
+if (in_array('--dry-run', $args, true)) {
+    $dryRun = true;
+    $args = array_values(array_diff($args, ['--dry-run']));
+}
 
-// Require exactly one valid Solr record ID.
 if (
     count($args) !== 1
     || !preg_match('/^[a-zA-Z0-9_-]+$/', $args[0])
 ) {
-    fwrite(
-        STDERR,
-        "Usage: php clear-cover-cache.php RECORD_ID [--dry-run]\n"
-    );
+    fwrite(STDERR, "Usage: php clear-cover-cache.php RECORD_ID [--dry-run]\n");
     exit(1);
 }
 
@@ -41,15 +36,15 @@ $cacheDir = getenv('VUFIND_CACHE_DIR')
     ?: ($localDir ? rtrim($localDir, '/') . '/cache' : null);
 
 // Preserve the web cache directory before VuFind CLI initialization.
-$webCacheDir = realpath($cacheDir);
-
-if ($webCacheDir === false) {
-    fwrite(STDERR, "Unable to resolve web cache directory.\n");
+if (!$cacheDir || !is_dir($cacheDir)) {
+    fwrite(STDERR, "Unable to locate VuFind cache directory.\n");
     exit(1);
 }
 
-if (!$cacheDir || !is_dir($cacheDir)) {
-    fwrite(STDERR, "Unable to locate VuFind cache directory.\n");
+$webCacheDir = realpath($cacheDir);
+
+if ($webCacheDir === false) {
+    fwrite(STDERR, "Unable to resolve VuFind cache directory.\n");
     exit(1);
 }
 
@@ -93,10 +88,12 @@ foreach (['small', 'medium', 'large'] as $size) {
 
     $cacheKey = md5($url);
 
-    $availabilityExists = $availabilityCache->hasItem($cacheKey);
+    if ($dryRun) {
+        $availabilityExists = $availabilityCache->hasItem($cacheKey);
 
-    echo "  Availability cache entry exists: "
-        . ($availabilityExists ? 'YES' : 'NO') . "\n";
+        echo "  Availability cache entry exists: "
+            . ($availabilityExists ? 'YES' : 'NO') . "\n";
+    }
 
     echo "Size: $size\n";
     echo "  Cover: $coverFile\n";
@@ -114,13 +111,17 @@ foreach (['small', 'medium', 'large'] as $size) {
         echo "  Cover removed.\n";
     }
 
-    if (!$availabilityCache->removeItem($cacheKey)) {
-        throw new RuntimeException(
-            "Unable to invalidate availability cache for $url"
-        );
-    }
+    if ($availabilityCache->hasItem($cacheKey)) {
+        if (!$availabilityCache->removeItem($cacheKey)) {
+            throw new RuntimeException(
+                "Unable to invalidate availability cache for $url"
+            );
+        }
 
-    echo "  Availability entry invalidated.\n";
+        echo "  Availability entry invalidated.\n";
+    } else {
+        echo "  No availability entry to invalidate.\n";
+    }
 }
 
 echo "Done.\n";
