@@ -10,13 +10,30 @@
 
 declare(strict_types=1);
 
-$recordId = $argv[1] ?? null;
-$dryRun = in_array('--dry-run', $argv, true);
+// Parse and validate command-line arguments.
+$args = array_slice($argv, 1);
 
-if (!$recordId || !preg_match('/^[a-zA-Z0-9_-]+$/', $recordId)) {
-    fwrite(STDERR, "Usage: php clear-cover-cache.php RECORD_ID [--dry-run]\n");
+$dryRun = in_array('--dry-run', $args, true);
+
+// Remove the optional flag.
+$args = array_values(array_filter(
+    $args,
+    fn ($arg) => $arg !== '--dry-run'
+));
+
+// Require exactly one valid Solr record ID.
+if (
+    count($args) !== 1
+    || !preg_match('/^[a-zA-Z0-9_-]+$/', $args[0])
+) {
+    fwrite(
+        STDERR,
+        "Usage: php clear-cover-cache.php RECORD_ID [--dry-run]\n"
+    );
     exit(1);
 }
+
+$recordId = $args[0];
 
 // Determine the VuFind cache directory.
 $localDir = getenv('VUFIND_LOCAL_DIR');

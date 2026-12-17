@@ -22,6 +22,10 @@ class FreeLibraryMediaFactory implements FactoryInterface
 
         $cache = $cacheManager->getCache($cacheName);
 
-        return new FreeLibraryMedia($cache);
+        $httpService = $container->get(
+            \VuFindHttp\HttpService::class
+        );
+
+        return new FreeLibraryMedia($cache, $httpService);
     }
 }

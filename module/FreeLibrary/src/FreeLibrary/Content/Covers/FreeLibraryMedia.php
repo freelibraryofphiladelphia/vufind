@@ -12,7 +12,8 @@ class FreeLibraryMedia extends AbstractCover
     protected $directUrls = false;
 
     public function __construct(
-        protected StorageInterface $cache
+        protected StorageInterface $cache,
+        protected \VuFindHttp\HttpService $httpService
     ) {
     }
 
@@ -45,31 +46,32 @@ class FreeLibraryMedia extends AbstractCover
             return $this->cache->getItem($cacheKey) ? $url : false;
         }
 
-        // Check the remote server.
-        $ch = curl_init($url);
+        // Check the remote server using VuFind's HTTP service.
+        try {
+            $client = $this->httpService->createClient($url);
 
-        curl_setopt_array($ch, [
-            CURLOPT_NOBODY => true,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CONNECTTIMEOUT => 1,
-            CURLOPT_TIMEOUT => 2,
-            CURLOPT_FOLLOWLOCATION => false,
-        ]);
+            $client->setMethod('HEAD');
 
-        $result = curl_exec($ch);
-        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+            $client->setOptions([
+                'timeout' => 2,
+                'maxredirects' => 0,
+            ]);
 
-        if ($result !== false && $status === 200) {
-            $this->cache->setItem($cacheKey, true);
-            return $url;
+            $response = $client->send();
+            $status = $response->getStatusCode();
+
+            if ($status === 200) {
+                $this->cache->setItem($cacheKey, true);
+                return $url;
+            }
+
+            if ($status === 404) {
+                $this->cache->setItem($cacheKey, false);
+            }
+        } catch (\Exception $e) {
+            // Allow Syndetics fallback without caching transient failures.
         }
 
-        if ($result !== false && $status === 404) {
-            $this->cache->setItem($cacheKey, false);
-        }
-
-        // Do not cache temporary network or server failures.
         return false;
     }
 }
