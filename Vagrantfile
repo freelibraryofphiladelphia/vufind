@@ -69,14 +69,12 @@ Vagrant.configure("2") do |config|
     ln -s /vufindlocal/httpd-vufind.conf /etc/apache2/conf-enabled/vufind.conf
     a2enmod rewrite
 
-    # Copy custom Vagrant Apache configuration after installation
+    # Build custom Vagrant Apache configuration after installation
     sed \
-      -e 's#^RedirectMatch 301 \^/vufind/register#RedirectMatch 301 ^/register#' \
-      -e 's#^AliasMatch \^/vufind/themes#AliasMatch ^/themes#' \
-      -e 's#^AliasMatch \^/vufind/cache#AliasMatch ^/cache#' \
-      -e 's#^Alias /vufind /vagrant/public#DocumentRoot /vagrant/public/#' \
-      -e 's#^<Location /vufind>#<Location />#' \
-      /vagrant/local/httpd-vufind-vagrant.conf > /vufindlocal/httpd-vufind.conf
+      -e 's@/usr/local/vufind/local@/vufindlocal@g' \
+      -e 's@/usr/local/vufind@/vagrant@g' \
+      -e 's@^#Alias / /vagrant/public@DocumentRoot /vagrant/public/@' \
+      /vagrant/local/httpd-vufind.conf > /vufindlocal/httpd-vufind.conf
 
     # Enable VuFind Apache configuration
     ln -sfn /vufindlocal/httpd-vufind.conf /etc/apache2/conf-enabled/vufind.conf
