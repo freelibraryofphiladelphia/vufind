@@ -10,7 +10,7 @@ Vagrant.configure("2") do |config|
   # Every Vagrant development environment requires a box. You can search for
   # boxes at https://app.vagrantup.com/boxes/search
   config.vm.box = "bento/ubuntu-26.04"
-  
+
   # Set a long boot timeout to allow for slow VM startups (during ssh timeout).
   config.vm.boot_timeout = 600
 
@@ -48,13 +48,16 @@ Vagrant.configure("2") do |config|
   # documentation for more information about their specific syntax and use.
   config.vm.provision "shell", inline: <<-SHELL
 
+    # Set timezone to Philadelphia (Eastern Time).
+    timedatectl set-timezone America/New_York
+
     # Install package dependencies.
     export DEBIAN_FRONTEND=noninteractive
     apt-get update
     apt-get install -y --no-install-recommends git zip unzip apache2 lsof dos2unix nodejs npm \
     libapache2-mod-php php-pear php php-curl php-dev php-gd php-intl php-json php-ldap php-mbstring php-mysql php-soap php-xml
     apt autoremove --purge -y
-    
+
     # Install composer.
     php -r "copy('https://getcomposer.org/installer', 'composer-setup.php');"
     php -r "if (hash_file('SHA384', 'composer-setup.php') === trim(file_get_contents('https://composer.github.io/installer.sig'))) { echo 'Installer verified'; } else { echo 'Installer corrupt'; unlink('composer-setup.php'); } echo PHP_EOL;"
@@ -95,12 +98,12 @@ Vagrant.configure("2") do |config|
     # Set up cache and config permissions.
     chown -R www-data:www-data /vufindlocal/cache /vufindlocal/config/vufind
     chmod 777 /vufindlocal/cache/cli
-    
+
     # Set up expected log:
     sudo touch /var/log/vufind.log
     sudo chmod 644 /var/log/vufind.log
     sudo chown www-data:www-data /var/log/vufind.log
-    
+
     # Set up profile for command line.
     echo export VUFIND_HOME=/vagrant > /etc/profile.d/vufind.sh
     echo export VUFIND_LOCAL_DIR=/vufindlocal >> /etc/profile.d/vufind.sh
