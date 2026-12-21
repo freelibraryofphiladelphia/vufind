@@ -10,7 +10,24 @@ VuFind.register('siteBanners', function SiteBanners() {
    * @returns {string} Current UTC timestamp.
    */
   function getCurrentTimestamp() {
-    return new Date().toISOString().replace('T', ' ').replace('Z', '');
+    const now = new Date();
+
+    const formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/New_York',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23'
+    });
+
+    const parts = Object.fromEntries(
+      formatter.formatToParts(now).map(({ type, value }) => [type, value])
+    );
+
+    return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
   }
 
   /**
@@ -62,7 +79,7 @@ VuFind.register('siteBanners', function SiteBanners() {
     alert.setAttribute('role', 'alert');
 
     var wrapper = document.createElement('div');
-    wrapper.className = 'container-fluid';
+    wrapper.className = 'container';
     var message = document.createElement('div');
     message.innerHTML = announcement.announcement_text || '';
     wrapper.appendChild(message);
@@ -70,14 +87,11 @@ VuFind.register('siteBanners', function SiteBanners() {
 
     var close = document.createElement('button');
     close.type = 'button';
-    close.className = 'close btn-close';
+    close.className = 'btn-close';
     close.id = 'alertMsg-' + id;
+    close.setAttribute('data-bs-dismiss', 'alert');
     close.setAttribute('aria-label', 'Close');
 
-    var closeIcon = document.createElement('span');
-    closeIcon.setAttribute('aria-hidden', 'true');
-    closeIcon.textContent = '\u00d7';
-    close.appendChild(closeIcon);
     close.addEventListener('click', function dismissBanner() {
       setDismissalCookie(id);
       alert.remove();
