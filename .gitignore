@@ -1,0 +1,6 @@
+etc/db-sync/known_hosts
+etc/db-sync/my.cnf
+etc/db-sync/id_rsa*
+*.sql
+*.sql.gz
+*.log

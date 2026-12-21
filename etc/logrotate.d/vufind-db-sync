@@ -1,0 +1,9 @@
+/var/log/vufind-db-sync.log {
+    su root syslog
+    monthly
+    rotate 6
+    compress
+    missingok
+    notifempty
+    create 0640 root adm
+}

@@ -1,0 +1,5 @@
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+
+# Refresh test vufind DB from pvl-mysql-1 daily at 12:00 AM America/New_York
+0 0 * * * root /usr/local/sbin/sync_prod_to_test.sh >> /var/log/vufind-db-sync.log 2>&1
