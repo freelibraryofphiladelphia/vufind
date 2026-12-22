@@ -53,41 +53,21 @@ fi
 conf_available="$APACHE_PATH/conf-available"
 generated_config="$conf_available/$CONF_NAME.conf"
 ssl_vhost_config="$APACHE_PATH/sites-available/default-ssl.conf"
+ssl_vhost_enabled="$APACHE_PATH/sites-enabled/default-ssl.conf"
+vufind_vhost_config="$APACHE_PATH/conf-available/vufind.conf"
+[[ -f "$vufind_vhost_config" ]] || vufind_vhost_config="$APACHE_PATH/conf-enabled/vufind.conf"
 
-update_vhost_rewrite_inherit() {
-  local action="$1"
-  local insert=0
+strip_vhost_rewrite_inherit() {
+  local config="$1"
   local temp
 
-  if [[ ! -f "$ssl_vhost_config" ]]; then
-    printf 'Warning: Apache SSL site config not found: %s; skipping rewrite-inherit update.\n' "$ssl_vhost_config" >&2
-    return 0
-  fi
-  if [[ "$action" == "install" ]]; then
-    insert=1
-    if ! grep -Eq '^[ \t]*<VirtualHost([ \t]|>)' "$ssl_vhost_config"; then
-      printf 'Warning: No <VirtualHost> block found in %s; skipping rewrite-inherit update.\n' "$ssl_vhost_config" >&2
-      return 0
-    fi
-  fi
-
   temp="$(mktemp)"
-  if ! awk -v insert="$insert" '
+  if ! awk '
     function is_engine_on(line) {
       return line ~ /^[ \t]*RewriteEngine[ \t]+On[ \t]*$/
     }
     function is_inherit(line) {
       return line ~ /^[ \t]*RewriteOptions[ \t]+Inherit[ \t]*$/
-    }
-    function emit(line) {
-      print line
-      if (insert && !added && line ~ /^[ \t]*<VirtualHost([ \t]|>)/) {
-        print "    <IfModule mod_rewrite.c>"
-        print "        RewriteEngine On"
-        print "        RewriteOptions Inherit"
-        print "    </IfModule>"
-        added = 1
-      }
     }
     in_block {
       block = block $0 "\n"
@@ -113,7 +93,7 @@ update_vhost_rewrite_inherit() {
         pending = ""
         next
       }
-      emit(pending)
+      print pending
       pending = ""
     }
     $0 ~ /^[ \t]*<IfModule[ \t]+mod_rewrite\.c>[ \t]*$/ {
@@ -127,28 +107,184 @@ update_vhost_rewrite_inherit() {
       pending = $0
       next
     }
-    {
-      emit($0)
-    }
+    { print }
     END {
       if (pending != "") {
-        emit(pending)
+        print pending
       }
       if (in_block && block != "") {
         printf "%s", block
       }
-      if (insert && !added) {
-        exit 1
-      }
     }
-  ' "$ssl_vhost_config" > "$temp"; then
+  ' "$config" > "$temp"; then
     rm -f "$temp"
-    printf 'Failed to update <VirtualHost> rewrite-inherit settings in %s\n' "$ssl_vhost_config" >&2
+    printf 'Failed to remove rewrite-inherit settings from %s\n' "$config" >&2
     exit 1
   fi
 
-  cat "$temp" > "$ssl_vhost_config"
+  cat "$temp" > "$config"
   rm -f "$temp"
+}
+
+insert_vhost_rewrite_inherit() {
+  local config="$1"
+  local mode="$2"
+  local stripped
+  local temp
+
+  stripped="$(mktemp)"
+  temp="$(mktemp)"
+  if ! awk '
+    function is_engine_on(line) {
+      return line ~ /^[ \t]*RewriteEngine[ \t]+On[ \t]*$/
+    }
+    function is_inherit(line) {
+      return line ~ /^[ \t]*RewriteOptions[ \t]+Inherit[ \t]*$/
+    }
+    in_block {
+      block = block $0 "\n"
+      if (is_engine_on($0)) {
+        block_has_engine = 1
+      }
+      if (is_inherit($0)) {
+        block_has_inherit = 1
+      }
+      if ($0 ~ /^[ \t]*<\/IfModule>[ \t]*$/) {
+        in_block = 0
+        if (!(block_has_engine && block_has_inherit)) {
+          printf "%s", block
+        }
+        block = ""
+        block_has_engine = 0
+        block_has_inherit = 0
+      }
+      next
+    }
+    pending != "" {
+      if (is_inherit($0)) {
+        pending = ""
+        next
+      }
+      print pending
+      pending = ""
+    }
+    $0 ~ /^[ \t]*<IfModule[ \t]+mod_rewrite\.c>[ \t]*$/ {
+      in_block = 1
+      block = $0 "\n"
+      block_has_engine = 0
+      block_has_inherit = 0
+      next
+    }
+    is_engine_on($0) {
+      pending = $0
+      next
+    }
+    { print }
+    END {
+      if (pending != "") {
+        print pending
+      }
+      if (in_block && block != "") {
+        printf "%s", block
+      }
+    }
+  ' "$config" > "$stripped"; then
+    rm -f "$stripped" "$temp"
+    printf 'Failed to update rewrite-inherit settings in %s\n' "$config" >&2
+    exit 1
+  fi
+
+  if ! awk -v mode="$mode" '
+    {
+      if (!in_vh && $0 ~ /^[ \t]*<VirtualHost([ \t]|>)/) {
+        in_vh = 1
+        vh_count = 1
+        vh[1] = $0
+        has_serving = 0
+        next
+      }
+      if (in_vh) {
+        vh_count++
+        vh[vh_count] = $0
+        if ($0 ~ /^[ \t]*DocumentRoot[ \t]/ || $0 ~ /^[ \t]*SetEnv[ \t]+VUFIND_(HOME|LOCAL_DIR|LOCAL_MODULES)([ \t]|$)/) {
+          has_serving = 1
+        }
+        if ($0 ~ /^[ \t]*<\/VirtualHost>[ \t]*$/) {
+          qualifies = (mode == "ssl443") ? (vh[1] ~ /:443([ \t]|>)/) : has_serving
+          print vh[1]
+          if (qualifies) {
+            print "    <IfModule mod_rewrite.c>"
+            print "        RewriteEngine On"
+            print "        RewriteOptions Inherit"
+            print "    </IfModule>"
+            inserted = 1
+          }
+          for (i = 2; i <= vh_count; i++) {
+            print vh[i]
+          }
+          in_vh = 0
+          vh_count = 0
+          next
+        }
+        next
+      }
+      print
+    }
+    END {
+      if (in_vh) {
+        for (i = 1; i <= vh_count; i++) {
+          print vh[i]
+        }
+      }
+      if (!inserted) {
+        exit 1
+      }
+    }
+  ' "$stripped" > "$temp"; then
+    rm -f "$stripped" "$temp"
+    printf 'Warning: No matching <VirtualHost> block found in %s; skipping rewrite-inherit update.\n' "$config" >&2
+    return 0
+  fi
+
+  cat "$temp" > "$config"
+  rm -f "$stripped" "$temp"
+}
+
+install_vhost_rewrite_inherit() {
+  local config=""
+  local mode=""
+
+  if [[ -e "$ssl_vhost_enabled" && -f "$ssl_vhost_config" ]] \
+      && grep -Eq '^[ \t]*<VirtualHost[^>]*:443([ \t]|>)' "$ssl_vhost_config"; then
+    config="$ssl_vhost_config"
+    mode="ssl443"
+  elif [[ -f "$vufind_vhost_config" ]] \
+      && grep -Eq '^[ \t]*<VirtualHost([ \t]|>)' "$vufind_vhost_config"; then
+    config="$vufind_vhost_config"
+    mode="serving"
+  else
+    printf 'Warning: No Apache vhost config with a <VirtualHost *:443> block (%s) or VuFind vhost (%s) found; skipping rewrite-inherit update.\n' "$ssl_vhost_config" "$vufind_vhost_config" >&2
+    return 0
+  fi
+
+  insert_vhost_rewrite_inherit "$config" "$mode"
+}
+
+uninstall_vhost_rewrite_inherit() {
+  local config
+  local found=0
+
+  for config in "$ssl_vhost_config" "$vufind_vhost_config"; do
+    [[ -f "$config" ]] || continue
+    found=1
+    if grep -Eq '^[ \t]*RewriteOptions[ \t]+Inherit[ \t]*$' "$config"; then
+      strip_vhost_rewrite_inherit "$config"
+    fi
+  done
+
+  if [[ "$found" -eq 0 ]]; then
+    printf 'Warning: Apache vhost configs not found (%s, %s); skipping rewrite-inherit cleanup.\n' "$ssl_vhost_config" "$vufind_vhost_config" >&2
+  fi
 }
 
 write_config() {
@@ -188,14 +324,14 @@ if [[ "$INSTALL" -eq 1 ]]; then
   fi
   export APACHE_CONFDIR="$APACHE_PATH"
   write_config "$(api_base "$ENVIRONMENT")"
-  update_vhost_rewrite_inherit install
+  install_vhost_rewrite_inherit
   a2enmod proxy proxy_http ssl headers rewrite
   a2enconf "$CONF_NAME"
   printf 'Banner proxy installed using %s. Restart Apache before testing.\n' "$ENVIRONMENT"
 elif [[ "$UNINSTALL" -eq 1 ]]; then
   require_root
   export APACHE_CONFDIR="$APACHE_PATH"
-  update_vhost_rewrite_inherit uninstall
+  uninstall_vhost_rewrite_inherit
   a2disconf "$CONF_NAME" >/dev/null 2>&1 || true
   rm -f "$generated_config"
   printf '%s\n' 'Banner proxy removed. Restart Apache before testing.'
