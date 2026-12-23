@@ -6,6 +6,7 @@ return [
         'footer.scss',
     ],
     'js' => [
+        ['file' => 'site_banners.js', 'priority' => 345],
         /**
          * Entries in this section can either be specified as array or as string.
          * Array format is preferred.
