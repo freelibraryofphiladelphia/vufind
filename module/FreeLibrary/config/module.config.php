@@ -14,6 +14,14 @@ $config = [
                     \VuFind\AjaxHandler\GetItemStatuses::class => \FreeLibrary\AjaxHandler\GetItemStatuses::class,
                 ],
             ],
+            'content_covers' => [
+                'factories' => [
+                    \FreeLibrary\Content\Covers\FreeLibraryMedia::class => \FreeLibrary\Content\Covers\FreeLibraryMediaFactory::class,
+                ],
+                'aliases' => [
+                    'freelibrarymedia' => \FreeLibrary\Content\Covers\FreeLibraryMedia::class,
+                ],
+            ],
             'ils_driver' => [
                 'factories' => [
                     \FreeLibrary\ILS\Driver\Symphony::class => \VuFind\ILS\Driver\SymphonyFactory::class,
@@ -62,6 +70,14 @@ $config = [
                     ],
                 ],
             ],
+        ],
+    ],
+    'service_manager' => [
+        'factories' => [
+            \FreeLibrary\Cover\Loader::class => \VuFind\Cover\LoaderFactory::class,
+        ],
+        'aliases' => [
+            \VuFind\Cover\Loader::class => \FreeLibrary\Cover\Loader::class,
         ],
     ],
     'view_helpers' => [

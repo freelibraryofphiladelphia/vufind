@@ -1,5 +1,12 @@
 ﻿# CHANGELOG
 
+## v11.1.0-flp.11 (2026-12-23)
+
+- Append street address to hold pickup location display names
+- Create custom Content Cover class to fetch from Media Server
+- Re-implement API system-wide banners
+- Add OverDrive button on OverDrive items
+
 ## v11.1.0-flp.10 (2026-12-16)
 
 - Install FontAwesome 7 Pro using npm
