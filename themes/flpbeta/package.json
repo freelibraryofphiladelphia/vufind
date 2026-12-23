@@ -1,0 +1,13 @@
+{
+  "name": "vufind-flpbeta",
+  "private": true,
+  "description": "Dependencies for the Free Library custom VuFind theme",
+  "scripts": {
+    "installBuildDeps": "npm install --ignore-scripts --no-audit",
+    "copyUpdatedDeps": "node tools/copyDependencies.js",
+    "updateDeps": "npm update --ignore-scripts && npm run copyUpdatedDeps"
+  },
+  "dependencies": {
+    "@fortawesome/fontawesome-pro": "^7.3.1"
+  }
+}
