@@ -221,22 +221,20 @@
         <div class="hidden my-2" data-flp-library-use>
           <?=$this->transEsc('In-Library Use Only')?>
         </div>
-      <?php endif; ?>
-
-      <!-- replace hold button with link to OverDrive Item. This is an interim solution until OverDrive is configured -->
-      <?php if ($this->holdHelper()->isOverDrive($this->driver)): ?>
+      <?php else: ?>
+        <!-- replace hold button with link to OverDrive Item. This is an interim solution until OverDrive is configured -->
         <div class="my-2" data-flp-library-use>
-        <?php $urls = is_array($urls) ? $urls : []; ?>
-        <?php if (!$this->driver->isCollection()): ?>
-          <?php $current = $urls[array_key_first($urls)]; ?>
-              <a class="btn btn-info text-center my-2 placehold hidden-print" href="<?=$this->escapeHtmlAttr($this->proxyUrl($current['url']))?>" target="new">
-                <?=$this->icon('arrow-up-right-from-square') ?>
-                <span aria-label="Visit Overdrive to place a hold on this <?=$this->escapeHtmlAttr($formatType)?>, <?=$this->record($this->driver)->getTitleHtml()?>">
+          <?php $urls = is_array($urls) ? $urls : []; ?>
+          <?php if (!$this->driver->isCollection()): ?>
+            <?php $current = $urls[array_key_first($urls)]; ?>
+            <a class="btn btn-info text-center my-2 placehold hidden-print" href="<?=$this->escapeHtmlAttr($this->proxyUrl($current['url']))?>" target="new">
+              <?=$this->icon('arrow-up-right-from-square') ?>
+              <span aria-label="Visit OverDrive to place a hold on this title, <?=$this->record($this->driver)->getTitleHtml()?>">
                 Visit OverDrive
-                </span>
-              </a><br>
-              
-        <?php endif; ?>
+              </span>
+            </a>
+            <br>
+          <?php endif; ?>
         </div>
       <?php endif; ?>
 
