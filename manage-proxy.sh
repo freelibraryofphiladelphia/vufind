@@ -57,68 +57,46 @@ ssl_vhost_enabled="$APACHE_PATH/sites-enabled/default-ssl.conf"
 vufind_vhost_config="$APACHE_PATH/conf-available/vufind.conf"
 [[ -f "$vufind_vhost_config" ]] || vufind_vhost_config="$APACHE_PATH/conf-enabled/vufind.conf"
 
-strip_vhost_rewrite_inherit() {
+BANNER_MARKER_BEGIN="# BEGIN VUFIND BANNER PROXY"
+BANNER_MARKER_END="# END VUFIND BANNER PROXY"
+
+strip_marked_rewrite_inherit() {
   local config="$1"
   local temp
 
   temp="$(mktemp)"
-  if ! awk '
-    function is_engine_on(line) {
-      return line ~ /^[ \t]*RewriteEngine[ \t]+On[ \t]*$/
+  if ! awk -v begin="$BANNER_MARKER_BEGIN" -v end="$BANNER_MARKER_END" '
+    function trim(line) {
+      gsub(/^[ \t]+|[ \t]+$/, "", line)
+      return line
     }
-    function is_inherit(line) {
-      return line ~ /^[ \t]*RewriteOptions[ \t]+Inherit[ \t]*$/
-    }
-    in_block {
-      block = block $0 "\n"
-      if (is_engine_on($0)) {
-        block_has_engine = 1
-      }
-      if (is_inherit($0)) {
-        block_has_inherit = 1
-      }
-      if ($0 ~ /^[ \t]*<\/IfModule>[ \t]*$/) {
-        in_block = 0
-        if (!(block_has_engine && block_has_inherit)) {
-          printf "%s", block
-        }
-        block = ""
-        block_has_engine = 0
-        block_has_inherit = 0
-      }
-      next
-    }
-    pending != "" {
-      if (is_inherit($0)) {
-        pending = ""
+    {
+      line = trim($0)
+      if (!in_marked && line == begin) {
+        in_marked = 1
+        marked_buf = $0 "\n"
         next
       }
-      print pending
-      pending = ""
-    }
-    $0 ~ /^[ \t]*<IfModule[ \t]+mod_rewrite\.c>[ \t]*$/ {
-      in_block = 1
-      block = $0 "\n"
-      block_has_engine = 0
-      block_has_inherit = 0
-      next
-    }
-    is_engine_on($0) {
-      pending = $0
-      next
-    }
-    { print }
-    END {
-      if (pending != "") {
-        print pending
+      if (in_marked) {
+        marked_buf = marked_buf $0 "\n"
+        if (line == end) {
+          in_marked = 0
+          marked_buf = ""
+        }
+        next
       }
-      if (in_block && block != "") {
-        printf "%s", block
+      print
+    }
+    END {
+      if (in_marked) {
+        printf "%s", marked_buf
+        printf "Unterminated %s marker\n", begin > "/dev/stderr"
+        exit 1
       }
     }
   ' "$config" > "$temp"; then
     rm -f "$temp"
-    printf 'Failed to remove rewrite-inherit settings from %s\n' "$config" >&2
+    printf 'Failed to remove marked rewrite-inherit settings from %s\n' "$config" >&2
     exit 1
   fi
 
@@ -129,72 +107,11 @@ strip_vhost_rewrite_inherit() {
 insert_vhost_rewrite_inherit() {
   local config="$1"
   local mode="$2"
-  local stripped
   local temp
 
-  stripped="$(mktemp)"
+  strip_marked_rewrite_inherit "$config"
   temp="$(mktemp)"
-  if ! awk '
-    function is_engine_on(line) {
-      return line ~ /^[ \t]*RewriteEngine[ \t]+On[ \t]*$/
-    }
-    function is_inherit(line) {
-      return line ~ /^[ \t]*RewriteOptions[ \t]+Inherit[ \t]*$/
-    }
-    in_block {
-      block = block $0 "\n"
-      if (is_engine_on($0)) {
-        block_has_engine = 1
-      }
-      if (is_inherit($0)) {
-        block_has_inherit = 1
-      }
-      if ($0 ~ /^[ \t]*<\/IfModule>[ \t]*$/) {
-        in_block = 0
-        if (!(block_has_engine && block_has_inherit)) {
-          printf "%s", block
-        }
-        block = ""
-        block_has_engine = 0
-        block_has_inherit = 0
-      }
-      next
-    }
-    pending != "" {
-      if (is_inherit($0)) {
-        pending = ""
-        next
-      }
-      print pending
-      pending = ""
-    }
-    $0 ~ /^[ \t]*<IfModule[ \t]+mod_rewrite\.c>[ \t]*$/ {
-      in_block = 1
-      block = $0 "\n"
-      block_has_engine = 0
-      block_has_inherit = 0
-      next
-    }
-    is_engine_on($0) {
-      pending = $0
-      next
-    }
-    { print }
-    END {
-      if (pending != "") {
-        print pending
-      }
-      if (in_block && block != "") {
-        printf "%s", block
-      }
-    }
-  ' "$config" > "$stripped"; then
-    rm -f "$stripped" "$temp"
-    printf 'Failed to update rewrite-inherit settings in %s\n' "$config" >&2
-    exit 1
-  fi
-
-  if ! awk -v mode="$mode" '
+  if ! awk -v mode="$mode" -v begin="$BANNER_MARKER_BEGIN" -v end="$BANNER_MARKER_END" '
     {
       if (!in_vh && $0 ~ /^[ \t]*<VirtualHost([ \t]|>)/) {
         in_vh = 1
@@ -213,10 +130,12 @@ insert_vhost_rewrite_inherit() {
           qualifies = (mode == "ssl443") ? (vh[1] ~ /:443([ \t]|>)/) : has_serving
           print vh[1]
           if (qualifies) {
+            print "    " begin
             print "    <IfModule mod_rewrite.c>"
             print "        RewriteEngine On"
             print "        RewriteOptions Inherit"
             print "    </IfModule>"
+            print "    " end
             inserted = 1
           }
           for (i = 2; i <= vh_count; i++) {
@@ -240,14 +159,14 @@ insert_vhost_rewrite_inherit() {
         exit 1
       }
     }
-  ' "$stripped" > "$temp"; then
-    rm -f "$stripped" "$temp"
+  ' "$config" > "$temp"; then
+    rm -f "$temp"
     printf 'Warning: No matching <VirtualHost> block found in %s; skipping rewrite-inherit update.\n' "$config" >&2
     return 0
   fi
 
   cat "$temp" > "$config"
-  rm -f "$stripped" "$temp"
+  rm -f "$temp"
 }
 
 install_vhost_rewrite_inherit() {
@@ -277,8 +196,8 @@ uninstall_vhost_rewrite_inherit() {
   for config in "$ssl_vhost_config" "$vufind_vhost_config"; do
     [[ -f "$config" ]] || continue
     found=1
-    if grep -Eq '^[ \t]*RewriteOptions[ \t]+Inherit[ \t]*$' "$config"; then
-      strip_vhost_rewrite_inherit "$config"
+    if grep -Eq '^[ \t]*# BEGIN VUFIND BANNER PROXY[ \t]*$' "$config"; then
+      strip_marked_rewrite_inherit "$config"
     fi
   done
 
