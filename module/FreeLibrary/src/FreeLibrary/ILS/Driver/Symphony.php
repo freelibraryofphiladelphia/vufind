@@ -511,4 +511,133 @@ class Symphony extends \VuFind\ILS\Driver\Symphony
             return null;
         }
     }
+
+    /**
+     * Update the patron's email
+     *
+     * @param array  $patron   Patron array from patronLogin
+     * @param string $newEmail Validated email address
+     *
+     * @return bool
+     * @throws ILSException
+     */
+    public function updatePatronEmail(array $patron, string $newEmail): bool
+    {
+        $ws = $this->config['WebServices'] ?? [];
+        $baseUrl = rtrim($ws['baseURL'] ?? '', '/');
+        $barcode = trim((string)($patron['cat_username'] ?? $patron['id'] ?? ''));
+
+        if (empty($baseUrl) || empty($barcode)) {
+            throw new ILSException('Missing SYMWS baseURL or patron barcode.');
+        }
+
+        // 1. Login as staff API user
+        $login = $this->symwsRequest('POST', "$baseUrl/user/staff/login", null, [
+            'login' => $ws['user'] ?? 'WEBAPI',
+            'password' => $ws['password'] ?? '',
+        ]);
+        $token = $login['sessionToken'] ?? throw new ILSException('Failed to obtain SYMWS sessionToken.');
+
+        try {
+            // 2. Fetch patron key, primaryAddress flag, and all 3 address blocks
+            $query = '?includeFields=key,primaryAddress,address1,address2,address3';
+            $record = $this->symwsRequest('GET', "$baseUrl/user/patron/barcode/" . rawurlencode($barcode) . $query, $token);
+
+            $patronKey = $record['key'] ?? throw new ILSException("Patron not found: $barcode");
+            $fieldsIn = $record['fields'] ?? [];
+
+            $addressBlocks = ['address1', 'address2', 'address3'];
+            $updatedFields = [];
+            $foundAnyEmail = false;
+
+            // 3a. Update every existing EMAIL entry across address1, address2, and address3
+            foreach ($addressBlocks as $block) {
+                $entries = is_array($fieldsIn[$block] ?? null) ? $fieldsIn[$block] : [];
+                $blockModified = false;
+
+                foreach ($entries as &$entry) {
+                    if (strcasecmp($entry['fields']['code']['key'] ?? '', 'EMAIL') === 0) {
+                        $entry['fields']['data'] = $newEmail;
+                        $blockModified = true;
+                        $foundAnyEmail = true;
+                    }
+                }
+                unset($entry);
+
+                if ($blockModified) {
+                    $updatedFields[$block] = $entries;
+                }
+            }
+
+            // 3b. If no EMAIL existed in any address block, add it to the Primary address block
+            if (!$foundAnyEmail) {
+                $primaryRaw = strtolower(trim((string)($fieldsIn['primaryAddress'] ?? 'address1')));
+                $targetBlock = match (true) {
+                    str_contains($primaryRaw, '2') => 'address2',
+                    str_contains($primaryRaw, '3') => 'address3',
+                    default => 'address1',
+                };
+
+                $targetEntries = is_array($fieldsIn[$targetBlock] ?? null) ? $fieldsIn[$targetBlock] : [];
+                $targetEntries[] = [
+                    'resource' => "/user/patron/$targetBlock",
+                    'fields' => [
+                        'code' => [
+                            'resource' => '/policy/patron' . ucfirst($targetBlock),
+                            'key' => 'EMAIL',
+                        ],
+                        'data' => $newEmail,
+                    ],
+                ];
+                $updatedFields[$targetBlock] = $targetEntries;
+            }
+
+            // 4. PUT only the modified address block(s) back to Symphony
+            $this->symwsRequest('PUT', "$baseUrl/user/patron/key/" . rawurlencode($patronKey), $token, [
+                'resource' => '/user/patron',
+                'key' => $patronKey,
+                'fields' => $updatedFields,
+            ]);
+        } finally {
+            // 5. Close staff session
+            try {
+                $this->symwsRequest('POST', "$baseUrl/user/staff/logout", $token);
+            } catch (\Throwable $e) {
+            }
+        }
+
+        return true;
+    }
+
+    protected function symwsRequest(string $method, string $url, ?string $token = null, ?array $payload = null): array
+    {
+        $clientId = $this->config['WebServices']['clientID'] ?? 'VuFind';
+        $headers = [
+            'Accept' => 'application/json',
+            'Content-Type' => 'application/json',
+            'sd-originating-app-id' => $clientId,
+            'x-sirs-clientID' => $clientId,
+        ];
+        if ($token) {
+            $headers['x-sirs-sessionToken'] = $token;
+        }
+
+        $client = (new \Laminas\Http\Client($url, ['timeout' => 15]))
+            ->setMethod($method)
+            ->setHeaders($headers);
+
+        if ($payload !== null) {
+            $client->setRawBody(json_encode($payload));
+        }
+
+        $response = $client->send();
+        $data = json_decode($response->getBody(), true) ?? [];
+
+        if (!$response->isSuccess() || !empty($data['messageList'])) {
+            $msg = $data['messageList'][0]['message'] ?? ('HTTP ' . $response->getStatusCode());
+            throw new ILSException("SYMWS Error: $msg");
+        }
+
+        return $data;
+    }
 }

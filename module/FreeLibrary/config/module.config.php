@@ -36,10 +36,14 @@ $config = [
     'controllers' => [
         'factories' => [
             \FreeLibrary\Controller\AuthController::class => \VuFind\Controller\AbstractBaseFactory::class,
+            \FreeLibrary\Controller\MyResearchController::class => \VuFind\Controller\MyResearchControllerFactory::class,
         ],
         'aliases' => [
             'Auth' => \FreeLibrary\Controller\AuthController::class,
             'auth' => \FreeLibrary\Controller\AuthController::class,
+            'MyResearch' => \FreeLibrary\Controller\MyResearchController::class,
+            'myresearch' => \FreeLibrary\Controller\MyResearchController::class,
+            \VuFind\Controller\MyResearchController::class => \FreeLibrary\Controller\MyResearchController::class,
         ],
     ],
     'router' => [
