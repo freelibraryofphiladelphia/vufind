@@ -213,11 +213,26 @@ write_config() {
     SSLProxyEngine On
 </IfModule>
 
+<IfModule mod_remoteip.c>
+    RemoteIPHeader CF-Connecting-IP
+</IfModule>
+
+<IfModule mod_log_config.c>
+    LogFormat "%a %l %u %t \"%r\" %>s %O \"%{Referer}i\" \"%{User-Agent}i\"" combined
+</IfModule>
+
+<IfModule mod_proxy.c>
+    ProxyAddHeaders Off
+</IfModule>
+
 <IfModule mod_headers.c>
     <Location "/assets/json/banner.json">
         Header always set Cache-Control "no-store, no-cache, must-revalidate, max-age=0"
         Header always set Pragma "no-cache"
         Header always set Expires "0"
+
+        # Do not forward the Cloudflare/client address to the API
+        RequestHeader unset X-Forwarded-For
     </Location>
 </IfModule>
 
@@ -244,7 +259,7 @@ if [[ "$INSTALL" -eq 1 ]]; then
   export APACHE_CONFDIR="$APACHE_PATH"
   write_config "$(api_base "$ENVIRONMENT")"
   install_vhost_rewrite_inherit
-  a2enmod proxy proxy_http ssl headers rewrite
+  a2enmod proxy proxy_http remoteip ssl headers rewrite
   a2enconf "$CONF_NAME"
   printf 'Banner proxy installed using %s. Restart Apache before testing.\n' "$ENVIRONMENT"
 elif [[ "$UNINSTALL" -eq 1 ]]; then
